@@ -1,0 +1,35 @@
+name: RoosterTV Roku test build
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+          lfs: true
+      - name: Package Roku sideload ZIP
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git ls-files -z -- manifest assets components images locale source | xargs -0 -r zip -q dist/roostertv-roku.zip
+          unzip -t dist/roostertv-roku.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RoosterTV-Roku-test
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
