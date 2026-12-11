@@ -7,16 +7,29 @@ function Home_Build(rows as object, prefs as object, withCollections as boolean)
     if type(hidden) <> "roAssociativeArray" then hidden = {}
     today = ""
     if Bool_Of(St_Pref("hideUnreleased"), false) then today = Left(CreateObject("roDateTime").ToISOString(), 10)
+    ' Light mode keeps the home small: fewer rows and fewer cards per row. The
+    ' rest is still one tap away in Library and Search.
+    light = Perf_Light()
+    made = 0
     for each r in rows
         if type(r) = "roAssociativeArray" and type(r.items) = "roArray" and r.items.Count() > 0 and not hidden.DoesExist(Str_Of(r.key))
             row = root.createChild("ContentNode")
             row.title = Str_Glyphs(Str_Of(r.name)).Trim() + "  ·  " + TypePlural(Str_Of(r.kind))
             if type(prefs.titles) = "roAssociativeArray" and IsStr(prefs.titles[r.key]) then row.title = Str_Glyphs(prefs.titles[r.key]).Trim()
             row.addFields({ key: Str_Of(r.key), shape: Str_Of(r.shape) })
+            n = 0
             for each item in r.items
-                if today = "" or not Item_Unreleased(item, today) then Content_Item(row, item)
+                if today = "" or not Item_Unreleased(item, today)
+                    Content_Item(row, item)
+                    n = n + 1
+                    if light and n >= 12 then exit for
+                end if
             end for
             if row.getChildCount() = 0 then root.removeChild(row)
+            if row.getChildCount() > 0
+                made = made + 1
+                if light and made >= 12 then exit for
+            end if
         end if
     end for
     if withCollections

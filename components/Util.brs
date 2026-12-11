@@ -1058,10 +1058,9 @@ function Perf_Light() as boolean
     mode = Perf_Mode()
     light = mode = "light"
     if mode = "auto"
-        light = CreateObject("roRegistrySection", "nuviotv_perf").Read("auto") = "1"
-        if not light then light = LCase(Str_Of(CreateObject("roDeviceInfo").GetGraphicsPlatform())) = "directfb"
-        ' A Roku that is already short on memory will not survive the full home.
-        if not light then light = Perf_LowMem()
+        ' Light is the default while the app is in alpha: it is the setting that
+        ' runs on every Roku. Normal is still there for a fast device.
+        light = true
     end if
     m.perfLight = light
     return light

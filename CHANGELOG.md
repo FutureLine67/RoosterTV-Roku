@@ -4,6 +4,12 @@ All notable changes to Nuvio TV for Roku are listed here. This changelog only co
 
 **English** · [Español](CHANGELOG.es.md)
 
+## [0.0.5] - 2026-12-11
+
+### Changed
+- The app runs in Light mode by default. It caches fewer posters, skips the mask bitmap on poster cards, and checks for stalls every 2 seconds instead of every half second. Settings -> Advanced -> Performance mode -> Normal turns the full mode back on.
+- The home shows at most 12 rows with 12 cards each in Light mode, so a big account opens faster.
+
 ## [0.0.4] - 2026-12-11
 
 ### Changed

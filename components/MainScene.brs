@@ -210,7 +210,8 @@ sub init()
     Update_Start()
     m.uiClock = CreateObject("roTimespan")
     m.uiWatch = m.top.createChild("Timer")
-    m.uiWatch.duration = 0.5
+    m.uiWatch.duration = 2
+    if not Perf_Light() then m.uiWatch.duration = 0.5
     m.uiWatch.repeat = true
     m.uiWatch.observeField("fire", "onUiWatch")
     m.uiWatch.control = "start"

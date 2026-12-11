@@ -21,13 +21,22 @@ sub init()
     ' On a device that cannot afford one mask bitmap per card, draw the artwork
     ' plainly in the same spot. The mask group then stays empty and cheap.
     if not Mask_Heavy()
+        moved = false
         try
             m.body.insertChild(m.art, 2)
+            moved = true
         catch e
-            if m.art.getParent() <> invalid then m.art.getParent().removeChild(m.art)
-            m.body.insertChild(m.art, 2)
+            try
+                if m.art.getParent() <> invalid then m.art.getParent().removeChild(m.art)
+                m.body.insertChild(m.art, 2)
+                moved = true
+            catch e2
+                moved = false
+            end try
         end try
-        m.mask.visible = false
+        ' Only hide the mask when the picture really moved, so a card can never
+        ' end up with no artwork at all.
+        if moved then m.mask.visible = false
     end if
     m.under = m.body.createChild("Label")
     m.under.font = "font:SmallestSystemFont"
