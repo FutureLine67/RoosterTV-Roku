@@ -4,6 +4,12 @@ All notable changes to Nuvio TV for Roku are listed here. This changelog only co
 
 **English** · [Español](CHANGELOG.es.md)
 
+## [0.3.0] - 2026-12-11
+
+### Fixed
+- Signing in and choosing a profile no longer freeze the channel. The account playlists and the saved setup sync in the Live TV task, away from the screen thread.
+- The interface starts in English, and the RoosterTV screens have English text.
+
 ## [0.2.0] - 2026-11-30
 
 ### Fixed
