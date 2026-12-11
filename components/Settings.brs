@@ -157,7 +157,7 @@ function Settings_Model() as object
     if logged
         email = integ.nuvioEmail
         if email = "" then email = L("Sesión iniciada")
-        account.rows.Push(Set_Info("nuvioUser", L("Cuenta de Nuvio"), L("Conectada."), email))
+        account.rows.Push(Set_Info("nuvioUser", L("Cuenta de RoosterTV"), L("Conectada."), email))
         lastSync = integ.nuvioLastSync
         if lastSync = "" then lastSync = L("Nunca")
         account.rows.Push(Set_Row("nuvioSync", L("Sincronizar ahora"), L("Vuelve a traer perfiles, addons, biblioteca, progreso y ajustes."), lastSync))
@@ -166,7 +166,7 @@ function Settings_Model() as object
         account.rows.Push(Set_Row("nuvioLogin", L("Iniciar sesión con QR"), L("Escanea el código con tu celular y aprueba el acceso a este Roku."), ""))
         account.rows.Push(Set_Row("nuvioEmailHelp", L("Iniciar sesión con correo"), L("Se hace desde el celular, en la página de configuración."), ""))
     end if
-    account.rows.Push(Set_Row("nuvioServer", L("Servidor de Nuvio"), L("Usa el servidor oficial. Desde el celular puedes cambiarlo por uno propio."), host))
+    account.rows.Push(Set_Row("nuvioServer", L("Servidor de RoosterTV"), L("Usa el servidor oficial de RoosterTV."), host))
     account.rows.Push(Set_Row("phone", L("Configurar desde el celular"), L("Abre esta dirección en un celular conectado al mismo wifi."), url))
 
     profilesSection = { id: "profiles", label: L("Perfiles"), subtitle: L("Administrar perfiles de usuario"), rows: [] }
@@ -438,7 +438,7 @@ function Settings_Model() as object
         if simklValue = "" then simklValue = L("Conectado")
     end if
     tracking.rows.Push(Set_Row("simkl", "Simkl", L("Vincula tu cuenta de Simkl con un código."), simklValue))
-    accDesc = L("Conecta tu cuenta con un código QR, como en Nuvio. Con la cuenta no hace falta la clave.")
+    accDesc = L("Conecta tu cuenta de RoosterTV con un código QR o un código de 6 caracteres. Tus listas y tus equipos quedan en la cuenta.")
     if Str_Of(integ.mdbLast) <> "" then accDesc = accDesc + chr(10) + L("Última respuesta de MDBList: ") + integ.mdbLast
     tracking.rows.Push(Set_Row("mdbAccount", "MDBList", accDesc, mdbAccount))
     tracking.rows.Push(Set_Toggle("scrobble", L("Registrar lo que veo"), L("Envía inicio, pausa y fin de cada título."), integ.scrobble))
@@ -469,10 +469,10 @@ function Settings_Model() as object
     advanced.rows.Push(Set_Row("phone", L("Configurar desde el celular"), "", url))
 
     about = { id: "about", label: L("Acerca de"), subtitle: L("Información de la app, actualizaciones y enlaces legales"), rows: [] }
-    about.rows.Push({ id: "", kind: "logo", label: L("Versión ") + App_Version(), desc: L("Fork no oficial de Nuvio para Roku") })
+    about.rows.Push({ id: "", kind: "logo", label: L("Versión ") + App_Version(), desc: L("Cliente RoosterTV para Roku") })
     verText = App_Version()
     if App_Lite() then verText = verText + " · Lite"
-    about.rows.Push(Set_Info("version", L("Nuvio TV para Roku"), L("Fork no oficial de Nuvio para Roku"), verText))
+    about.rows.Push(Set_Info("version", L("RoosterTV para Roku"), L("Cliente RoosterTV para Roku"), verText))
     about.rows.Push(Set_Info("license", L("Licencia"), L("Basado en Nuvio, licencia GPL-3.0."), "GPL-3.0"))
     dev = Set_DeviceInfo()
     yes = L("Sí")
@@ -589,6 +589,7 @@ sub onSettingsEvent()
         integ.nuvioRefresh = ""
         integ.nuvioEmail = ""
         St_SaveIntegrations(integ)
+        St_Remove("accountSyncError")
         refreshSettings()
     else if row = "newProfile"
         showKeyboard("newProfile", L("Nombre del perfil"), "", {})
@@ -1085,9 +1086,14 @@ sub Sync_Handle(task as object)
     toast = Bool_Of(m.syncToast, false)
     m.syncToast = false
     if not Bool_Of(r.ok, false)
+        ' Keep the reason on this device. An empty home reads it and explains
+        ' why there is nothing to show.
+        St_Set("accountSyncError", { msg: Str_Of(r.error), at: CreateObject("roDateTime").AsSeconds() })
         if not quiet or toast then showMessage(L("No se pudo sincronizar"), Str_Of(r.error))
+        if m.page = "home" and m.area = "page" and (m.homeRows.content = invalid or m.homeRows.content.getChildCount() = 0) then reloadWhenIdle()
         return
     end if
+    St_Remove("accountSyncError")
     if toast then Toast_Show(L("Sincronizado con Nuvio"))
     m.needsReload = true
     m.metaCache = {}
@@ -1204,7 +1210,7 @@ function Track_SourceName(v as string) as string
     if v = "mdblist" then return "MDBList"
     if v = "simkl" then return "Simkl"
     if v = "local" then return L("Mi lista")
-    return "Nuvio"
+    return Config_Brand()
 end function
 
 sub Accent_Open()

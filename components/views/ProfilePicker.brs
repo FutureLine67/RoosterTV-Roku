@@ -56,6 +56,7 @@ sub build()
         else
             initial.text = UCase(Left(e.name, 1))
         end if
+        pic = invalid
         if Str_Of(e.avatar) <> ""
             mask = g.createChild("MaskGroup")
             mask.maskUri = "pkg:/images/c/d220.png"
@@ -67,6 +68,7 @@ sub build()
             pic.loadHeight = 220
             pic.loadDisplayMode = "scaleToZoom"
             pic.uri = Mask_Circle(e.avatar, 220)
+            pic.observeField("loadStatus", "onPic")
         end if
         if e.pin = true
             badge = g.createChild("Poster")
@@ -93,11 +95,24 @@ sub build()
         name.color = "0xB4B4C0FF"
         if k < 1 then name.font.size = Int(34 * k + 4)
         name.text = e.name
-        m.items.Push({ id: e.id, ring: ring, name: name, color: e.color })
+        m.items.Push({ id: e.id, ring: ring, name: name, color: e.color, circle: circle, initial: initial, pic: pic })
         x = x + size + gap
     end for
     if m.index >= m.items.Count() then m.index = 0
     paint()
+    onPic()
+end sub
+
+' A ready avatar covers the colored disc, so the disc edge never shows at the
+' corners of a square picture.
+sub onPic()
+    for each it in m.items
+        if it.pic <> invalid
+            ready = it.pic.loadStatus = "ready"
+            it.circle.visible = not ready
+            it.initial.visible = not ready
+        end if
+    end for
 end sub
 
 sub paint()

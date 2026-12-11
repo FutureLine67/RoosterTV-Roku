@@ -183,6 +183,7 @@ sub Live_FavToggle(key as string)
         m.favOrder.Push(key)
     end if
     St_Set("iptvFavs_" + St_ActiveProfile().id, m.favOrder)
+    Rs_SetupDirty()
 end sub
 
 function Live_ProfileChanged() as boolean
@@ -594,6 +595,26 @@ end sub
 
 function Live_Progs(c as object) as dynamic
     return m.guide[Live_Eid(c)]
+end function
+
+' Called from the Sports list: find the guide airing of a game and the channels
+' that carry it. Runs on this screen so it uses the guide already in memory.
+function Live_MatchGame(event as object) as object
+    channels = []
+    guide = {}
+    if type(m.keyIndex) = "roAssociativeArray"
+        for each key in m.keyIndex
+            c = Live_Rec(m.keyIndex[key])
+            if c <> invalid
+                k = Str_Of(c.k)
+                if k <> ""
+                    channels.Push({ key: k, name: Live_Name(c) })
+                    guide[k] = Live_Progs(c)
+                end if
+            end if
+        end for
+    end if
+    return Rs_MatchGame(event, channels, guide)
 end function
 
 function Live_At(c as object, t as integer) as dynamic
@@ -1045,9 +1066,25 @@ sub Live_PlayAlt(c as object, idx as integer)
     m.altIdx = idx
     m.attempt = 0
     m.tracksApplied = false
-    Live_StartUrl(Iptv_PlayUrlUi(Str_Of(alts[idx].u)), Live_Name(c))
+    Live_StartUrl(Live_Url(Str_Of(alts[idx].u)), Live_Name(c))
     if m.video.hasField("mute") then m.video.mute = false
 end sub
+
+' Account playlists store "rstv:<account playlist>:<stream>:<kind>" instead of a
+' provider URL, so the provider login stays in the account. The signed URL is
+' fetched only when the channel starts.
+function Live_Url(url as string) as string
+    u = url.Trim()
+    if Left(u, 5) = "rstv:" then
+        parts = u.Split(":")
+        if parts.Count() >= 4 then
+            signed = Rs_StreamUrl(parts[1], parts[3], parts[2], "m3u8")
+            if signed <> "" then return signed
+        end if
+        return ""
+    end if
+    return Iptv_PlayUrlUi(u)
+end function
 
 function Iptv_PlayUrlUi(url as string) as string
     u = url.Trim()
@@ -1123,7 +1160,7 @@ sub Live_Trouble(isError as boolean)
     m.attempt = ToInt(m.attempt, 0) + 1
     alt = Str_Of(alts[idx].u)
     if isError and m.attempt = 1 and alt <> Iptv_PlayUrlUi(alt)
-        Live_StartUrl(alt, Live_Name(c))
+        Live_StartUrl(Iptv_PlayUrlUi(alt), Live_Name(c))
         return
     end if
     now = Live_Now()
@@ -1342,12 +1379,14 @@ sub onCommand()
         hid = Iptv_Store("Hidden")
         if hid.DoesExist(key) then hid.Delete(key) else hid[key] = true
         Iptv_SaveStore("Hidden", hid)
+        Rs_SetupDirty()
         m.hidden = hid
         Live_BuildGroups()
         Live_ApplyGroup(false)
     else if action = "unhideAll"
         Iptv_SaveStore("Hidden", {})
         Iptv_SaveStore("HiddenGroups", {})
+        Rs_SetupDirty()
         m.hidden = {}
         m.hiddenGroups = {}
         Live_BuildGroups()

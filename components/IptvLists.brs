@@ -78,7 +78,9 @@ sub Iptv_SaveLists(list as object)
         if not Iptv_Visible(lst, pid) then out.Push(lst)
     end for
     for each lst in list
-        if Str_Of(lst.owner) = "" then lst.owner = pid
+        ' Account playlists have no owner: they belong to the account and every
+        ' profile sees them.
+        if Str_Of(lst.owner) = "" and Str_Of(lst.acct) = "" then lst.owner = pid
         out.Push(lst)
     end for
     St_Set("iptvLists", out)

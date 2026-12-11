@@ -264,6 +264,39 @@ function Iptv_Xtream(lst as object, out as object, epgs as object) as integer
     return count
 end function
 
+function Iptv_XtreamAcct(lst as object, out as object, epgs as object) as integer
+    acct = Str_Of(lst.acct)
+    cats = {}
+    r = Rs_Catalog(acct, "xtream", "get_live_categories", "")
+    j = ParseJson(r.body)
+    if type(j) = "roArray" then
+        for each c in j
+            if type(c) = "roAssociativeArray" then cats[Str_Any(c.category_id)] = Str_Of(c.category_name)
+        end for
+    end if
+    r = Rs_Catalog(acct, "xtream", "get_live_streams", "")
+    j = ParseJson(r.body)
+    if type(j) <> "roArray" then return -1
+    lid = Str_Of(lst.id)
+    count = 0
+    for each s in j
+        if type(s) = "roAssociativeArray"
+            sid = Str_Any(s.stream_id)
+            g = cats[Str_Any(s.category_id)]
+            if g = invalid or g = "" then g = L("Sin grupo")
+            out.Push({ k: lid + ":" + sid, n: Str_Of(s.name), l: Str_Of(s.stream_icon), g: g, e: Str_Of(s.epg_channel_id), t: Str_Of(s.epg_channel_id), s: lid, u: "rstv:" + acct + ":" + sid + ":live" })
+            count = count + 1
+            Task_Yield(count, 200)
+            if count >= Iptv_MaxChannels() then exit for
+        end if
+    end for
+    ' The guide of an account playlist is read through the account, because the
+    ' provider login never reaches this device. The pseudo URL tells Iptv_Epg to
+    ' ask the backend for it.
+    epgs.Push("rstvepg:" + acct)
+    return count
+end function
+
 function Iptv_Load(force as boolean) as object
     if App_Lite() then Iptv_DropLeftovers()
     lists = Iptv_Lists()
@@ -303,7 +336,14 @@ function Iptv_Load(force as boolean) as object
             n = 0
             short = false
             if Str_Of(lst.type) = "xtream"
-                n = Iptv_Xtream(lst, channels, extra)
+                if Str_Of(lst.acct) <> "" and Str_Of(lst.server) = "" then
+                    n = Iptv_XtreamAcct(lst, channels, extra)
+                else
+                    ' An account playlist that synced its provider login loads like a
+                    ' local list: channels come straight from the provider.
+                    n = Iptv_Xtream(lst, channels, extra)
+                    if n < 0 and Str_Of(lst.acct) <> "" then n = Iptv_XtreamAcct(lst, channels, extra)
+                end if
                 if App_Lite()
                     short = true
                     extra = []
@@ -313,7 +353,23 @@ function Iptv_Load(force as boolean) as object
             else
                 tmp = "cachefs:/iptv_list.m3u"
                 DeleteFile(tmp)
-                code = Iptv_FetchFile(Iptv_RawUrl(Str_Of(lst.url)), tmp, 180000)
+                code = 0
+                if Str_Of(lst.acct) <> "" and Str_Of(lst.url) = "" then
+                    cat = Rs_Catalog(Str_Of(lst.acct), "m3u", "", "")
+                    if cat.ok and Str_Of(cat.body) <> "" then
+                        WriteAsciiFile(tmp, cat.body)
+                        code = 200
+                    end if
+                else
+                    code = Iptv_FetchFile(Iptv_RawUrl(Str_Of(lst.url)), tmp, 180000)
+                    if Str_Of(lst.acct) <> "" and (code < 200 or code >= 300)
+                        cat = Rs_Catalog(Str_Of(lst.acct), "m3u", "", "")
+                        if cat.ok and Str_Of(cat.body) <> "" then
+                            WriteAsciiFile(tmp, cat.body)
+                            code = 200
+                        end if
+                    end if
+                end if
                 if code >= 200 and code < 300 then n = Iptv_ParseM3u(tmp, lst, channels, extra) else n = -1
                 DeleteFile(tmp)
                 Dbg_Log("iptv list " + Str_Of(lst.name) + " code=" + code.ToStr() + " channels=" + n.ToStr() + Dbg_Mem())
@@ -552,7 +608,18 @@ function Iptv_Epg(force as boolean, epgs as object, wanted as object) as object
         if App_Lite() then capMb = 40
         if Left(file, 5) = "tmp:/" then capMb = 60
         capMb = Iptv_EpgCap(capMb, Left(file, 5) = "tmp:/")
-        code = Iptv_FetchFile(Iptv_RawUrl(url), file, 900000, { step: "get", i: i, n: nUrls }, capMb)
+        code = 0
+        if Left(LCase(url), 8) = "rstvepg:"
+            ' Account playlist: the backend reads the provider guide for us.
+            acct = Mid(url, 9)
+            cat = Rs_Catalog(acct, "epg", "", "")
+            if cat.ok and Str_Of(cat.body) <> ""
+                WriteAsciiFile(big + "iptv_epg_src.xml", cat.body)
+                code = 200
+            end if
+        else
+            code = Iptv_FetchFile(Iptv_RawUrl(url), file, 900000, { step: "get", i: i, n: nUrls }, capMb)
+        end if
         if code >= 200 and code < 300 and Iptv_IsGzip(file)
             Iptv_Progress({ step: "unzip", i: i, n: nUrls })
             plain = big + "iptv_epg_plain.xml"

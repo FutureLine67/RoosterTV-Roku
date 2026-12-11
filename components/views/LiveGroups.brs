@@ -314,6 +314,7 @@ sub Groups_Command(cmd as object)
         st = Iptv_Store("HiddenGroups")
         if st.DoesExist(label) then st.Delete(label) else st[label] = true
         Iptv_SaveStore("HiddenGroups", st)
+        Rs_SetupDirty()
         m.hiddenGroups = st
     else if what = "lock"
         st = Iptv_Store("Locks")

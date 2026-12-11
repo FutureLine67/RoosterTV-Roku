@@ -80,6 +80,11 @@ sub onAuthEvent()
 end sub
 
 sub Auth_Approved()
+    integ = St_Integrations()
+    if integ.nuvioAccess <> "" and Str_Of(integ.nuvioEmail) = ""
+        email = Rs_Me()
+        if email <> "" then St_SetIntegration("nuvioEmail", email)
+    end if
     onboarding = m.auth.mode = "onboarding"
     St_Set("authSeen", true)
     Auth_Close()
@@ -92,5 +97,12 @@ sub Auth_Approved()
     else
         focusCurrent()
         startNuvioSync()
+        ' Pull the account playlists right after sign-in so Live TV shows them
+        ' without a manual sync.
+        sync = Rs_SyncPlaylists()
+        if Bool_Of(sync.ok, false) and m.livePage <> invalid then Live_SaveLists(Live_Lists())
+        if Bool_Of(sync.ok, false) and ToInt(sync.added, 0) > 0 then Toast_Show(L("Listas de tu cuenta cargadas."))
+        ' Favorites, hidden channels and followed teams come from the same saved setup.
+        Rs_SetupSync()
     end if
 end sub

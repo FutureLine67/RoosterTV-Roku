@@ -218,6 +218,9 @@ sub paint()
             ready = avatar <> "" and m.avatar.loadStatus = "ready"
             Nav_Put(m.avatar, "avatar", "visible", ready)
             Nav_Put(n.initial, k + "t", "visible", not ready)
+            ' Hide the color disc under a ready avatar. Its edge would show at the
+            ' corners of the picture on players that cannot mask images.
+            Nav_Put(n.icon, k + "i", "visible", not ready)
         end if
     end for
 end sub

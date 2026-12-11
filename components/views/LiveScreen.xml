@@ -7,12 +7,17 @@
         <field id="event" type="assocarray" alwaysNotify="true" />
         <field id="homeItems" type="array" />
         <function name="Live_HomeData" />
+        <function name="Live_MatchGame" />
         <function name="Live_OptionsData" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/Util.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Http.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Rooster.brs" />
+    <script type="text/brightscript" uri="pkg:/components/RoosterSetup.brs" />
+    <script type="text/brightscript" uri="pkg:/components/RoosterMatch.brs" />
     <script type="text/brightscript" uri="pkg:/components/IptvPrefs.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/LiveScreen.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/LiveGroups.brs" />

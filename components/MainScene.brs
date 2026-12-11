@@ -83,6 +83,9 @@ sub init()
     m.needsReload = false
     m.busy = false
     m.lastSaved = 0
+    ' Point the account layer at the RoosterTV backend before the sign-in gate
+    ' or any Live TV screen reads it.
+    Rs_Integ()
     m.kbKind = ""
     m.kbData = {}
     m.lastQuery = ""
@@ -421,7 +424,13 @@ sub Profile_Enter(pid as string)
         m.area = "page"
         showPage("home")
         if not m.homeRows.isInFocusChain() and not overlayOpen() then Focus_Scene()
-        startQuietSync()
+        ' A profile change needs its own account data now. A quiet sync started
+        ' before the profile was chosen is throttled for two minutes and would
+        ' leave Continue Watching and the library empty.
+        startQuietSync(true)
+        ' The account lists belong to the active profile, so sync them here and
+        ' not in init, where no profile is selected yet.
+        Rs_StartupSync()
     else
         focusCurrent()
     end if
@@ -766,10 +775,23 @@ end sub
 sub showEmptyState(addonCount as integer, failed as integer)
     if Live_HomeOnly() then return
     url = Net_ServerUrl()
+    err = St_Get("accountSyncError", invalid)
+    syncError = ""
+    if type(err) = "roAssociativeArray" then syncError = Str_Of(err.msg)
     if addonCount = 0
-        m.emptyTitle.text = L("Aún no tienes addons")
-        body = L("Conecta tu celular al mismo wifi que el Roku, abre el navegador y entra a:") + chr(10) + url + chr(10) + chr(10)
-        body = body + L("Desde ahí puedes agregar addons, importar colecciones y configurar todo.")
+        if syncError <> ""
+            ' The account sync failed, so the empty home is not a missing setup.
+            ' Say what happened, and how to try again.
+            m.emptyTitle.text = L("No se pudo sincronizar tu cuenta")
+            body = L("Tu home está vacío porque no se pudo leer tu cuenta.") + chr(10) + chr(10)
+            body = body + syncError + chr(10) + chr(10)
+            body = body + L("Revisa la conexión del Roku y vuelve a intentarlo en Ajustes › Cuenta › Sincronizar ahora.") + chr(10) + chr(10)
+            body = body + L("Configuración desde el celular:") + " " + url
+        else
+            m.emptyTitle.text = L("Aún no tienes addons")
+            body = L("Conecta tu celular al mismo wifi que el Roku, abre el navegador y entra a:") + chr(10) + url + chr(10) + chr(10)
+            body = body + L("Desde ahí puedes agregar addons, importar colecciones y configurar todo.")
+        end if
     else if failed >= addonCount
         m.emptyTitle.text = L("No se pudo conectar con tus addons")
         body = L("Ninguno de tus ") + addonCount.ToStr() + L(" addons respondió. Revisa que el Roku tenga internet y que las direcciones sean correctas.") + chr(10) + chr(10)

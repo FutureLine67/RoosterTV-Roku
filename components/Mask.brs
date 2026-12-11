@@ -22,9 +22,10 @@ function Mask_Scale() as float
 end function
 
 sub Mask_Apply(node as object, w as dynamic, h as dynamic)
-    k = Mask_Scale()
-    node.maskSize = [Int(w * k + 0.5), Int(h * k + 0.5)]
-    if not Mask_On() then node.maskUri = ""
+    ' The mask picture is authored in the same design pixels as the node. Do not
+    ' scale it to the screen: a scaled mask is smaller than the picture and crops
+    ' it to the top-left corner (this is what made avatars look broken).
+    node.maskSize = [Int(w + 0.5), Int(h + 0.5)]
 end sub
 
 function Mask_Circle(url as string, size as integer) as string

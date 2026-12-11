@@ -159,7 +159,180 @@ sub Live_FocusBack()
     end if
 end sub
 
+function Rs_LeagueShort(id as string) as string
+    parts = id.Split("/")
+    if parts.Count() > 1 then return UCase(parts[1])
+    return UCase(id)
+end function
+
+sub Rs_SportsSheet()
+    teams = Rs_SportsTeams()
+    items = []
+    for each t in teams
+        items.Push({ id: "team:" + Str_Of(t.l) + ":" + Str_Of(t.id), label: Str_Of(t.n) + "  ·  " + Rs_LeagueShort(Str_Of(t.l)) })
+    end for
+    items.Push({ id: "add", label: L("Seguir un equipo") })
+    if teams.Count() > 0 then items.Push({ id: "games", label: L("Partidos de mis equipos") })
+    items.Push({ id: "close", label: L("Cerrar") })
+    Sheet_Open({ title: L("Equipos seguidos"), subtitle: L("Elige un equipo para dejar de seguirlo. Se guarda en tu cuenta."), items: items }, "rstvSports", {})
+end sub
+
+sub Rs_LeagueSheet()
+    items = []
+    leagues = Rs_SportsLeagues()
+    for i = 0 to leagues.Count() - 1
+        items.Push({ id: "lg:" + i.ToStr(), label: Str_Of(leagues[i].s) + "  ·  " + Str_Of(leagues[i].n) })
+    end for
+    items.Push({ id: "close", label: L("Cerrar") })
+    Sheet_Open({ title: L("Elige una liga"), items: items }, "rstvLeague", {})
+end sub
+
+sub Rs_TeamSheet(league as object)
+    list = Rs_LeagueTeams(Str_Of(league.id))
+    m.rstvPick = list
+    items = []
+    for i = 0 to list.Count() - 1
+        t = list[i]
+        t.s = Str_Of(league.s)
+        t.k = Str_Of(league.n)
+        items.Push({ id: "pick:" + i.ToStr(), label: Str_Of(t.n) })
+    end for
+    if items.Count() = 0 then items.Push({ id: "none", label: L("No se pudo leer la lista de equipos.") })
+    items.Push({ id: "close", label: L("Cerrar") })
+    Sheet_Open({ title: Str_Of(league.n), items: items }, "rstvTeam", {})
+end sub
+
+sub Rs_GamesSheet()
+    games = Rs_SportsGames()
+    m.rstvGames = games
+    items = []
+    for i = 0 to games.Count() - 1
+        g = games[i]
+        if g <> invalid then
+            score = Str_Of(g.away.score)
+            if score <> "" then score = score + " - " + Str_Of(g.home.score)
+            label = Str_Of(g.title) + "  ·  " + Rs_GameWhen(g)
+            if score <> "" then label = label + "  ·  " + score
+            items.Push({ id: "game:" + i.ToStr(), label: label })
+        end if
+    end for
+    if items.Count() = 0 then items.Push({ id: "none", label: L("No hay partidos de tus equipos ahora mismo.") })
+    items.Push({ id: "close", label: L("Cerrar") })
+    Sheet_Open({ title: L("Partidos de mis equipos"), subtitle: L("Marcadores en vivo y próximos partidos."), items: items }, "rstvSports", {})
+end sub
+
+sub Rs_GameOpen(idx as integer)
+    games = m.rstvGames
+    if type(games) <> "roArray" or idx < 0 or idx >= games.Count() then return
+    g = games[idx]
+    if g = invalid then return
+    res = invalid
+    if m.livePage <> invalid then res = m.livePage.callFunc("Live_MatchGame", g)
+    items = []
+    keys = []
+    if type(res) = "roAssociativeArray" and type(res.matches) = "roArray"
+        for each mt in res.matches
+            key = Str_Of(mt.key)
+            keys.Push(key)
+            items.Push({ id: "ch:" + key, label: Str_Of(mt.name) + "  ·  " + Str_Of(mt.title) + "  ·  " + Rs_MatchStateLabel(Str_Of(mt.state)) })
+        end for
+    end if
+    if items.Count() = 0 then items.Push({ id: "none", label: L("Ningún canal de tu guía parece llevar este partido.") })
+    items.Push({ id: "wrong", label: L("Este partido no está en ningún canal") })
+    items.Push({ id: "close", label: L("Cerrar") })
+    sub1 = Rs_GameWhen(g)
+    if items.Count() > 2 then sub1 = sub1 + chr(10) + L("Elige el canal correcto. Se recuerda para este partido.")
+    Sheet_Open({ title: Str_Of(g.title), subtitle: sub1, items: items }, "rstvGame", { idx: idx, keys: keys, event: g })
+end sub
+
+sub Rs_PlayChannel(key as string)
+    if key = "" or m.livePage = invalid then return
+    m.area = "page"
+    showPage("live")
+    m.livePage.command = { action: "play", key: key }
+end sub
+
 function Live_Sheet(handler as string, choice as string, data as dynamic) as boolean
+    if handler = "rstvGame"
+        if Left(choice, 3) = "ch:"
+            key = Mid(choice, 4)
+            g = data.event
+            if type(g) = "roAssociativeArray" and Str_Of(g.id) <> "" then St_Set("rsSportPick_" + Str_Of(g.id), key)
+            Rs_PlayChannel(key)
+            return true
+        else if choice = "wrong"
+            g = data.event
+            if type(g) = "roAssociativeArray" and Str_Of(g.id) <> ""
+                blocked = St_Get("rsSportBlock_" + Str_Of(g.id), invalid)
+                if type(blocked) <> "roAssociativeArray" then blocked = {}
+                if type(data.keys) = "roArray"
+                    for each key in data.keys
+                        blocked[Str_Of(key)] = true
+                    end for
+                end if
+                St_Set("rsSportBlock_" + Str_Of(g.id), blocked)
+            end if
+            Toast_Show(L("Esos canales no se vuelven a proponer para este partido."))
+        end if
+        focusCurrent()
+        return true
+    end if
+    if handler = "rstvSports"
+        if Left(choice, 5) = "team:"
+            parts = choice.Split(":")
+            if parts.Count() >= 3 then
+                team = invalid
+                for each t in Rs_SportsTeams()
+                    if Str_Of(t.l) = parts[1] and Str_Of(t.id) = parts[2] then team = t
+                end for
+                if team <> invalid then
+                    r = Rs_SportsToggle(team)
+                    if Bool_Of(r.ok, false) then
+                        Toast_Show(L("Equipos seguidos actualizados."))
+                    else
+                        showMessage(L("Cuenta RoosterTV"), Str_Of(r.error))
+                    end if
+                end if
+            end if
+        else if Left(choice, 5) = "game:"
+            Rs_GameOpen(ToInt(Mid(choice, 6), -1))
+            return true
+        else if choice = "add"
+            Rs_LeagueSheet()
+            return true
+        else if choice = "games"
+            Rs_GamesSheet()
+            return true
+        end if
+        focusCurrent()
+        return true
+    end if
+    if handler = "rstvLeague"
+        if Left(choice, 3) = "lg:"
+            idx = ToInt(Mid(choice, 4), -1)
+            leagues = Rs_SportsLeagues()
+            if idx >= 0 and idx < leagues.Count() then Rs_TeamSheet(leagues[idx])
+            return true
+        end if
+        focusCurrent()
+        return true
+    end if
+    if handler = "rstvTeam"
+        if Left(choice, 5) = "pick:"
+            idx = ToInt(Mid(choice, 6), -1)
+            list = m.rstvPick
+            if type(list) = "roArray" and idx >= 0 and idx < list.Count()
+                r = Rs_SportsToggle(list[idx])
+                if Bool_Of(r.ok, false) then
+                    Toast_Show(L("Equipo agregado a tus seguidos."))
+                else
+                    showMessage(L("Cuenta RoosterTV"), Str_Of(r.error))
+                end if
+            end if
+        end if
+        focusCurrent()
+        return true
+    end if
     if handler = "liveOpts"
         if choice = "fav"
             m.livePage.command = { action: "fav", key: Str_Of(data.key) }
@@ -347,6 +520,11 @@ function Live_Sheet(handler as string, choice as string, data as dynamic) as boo
                 out.Push(lst)
             end if
         end for
+        if choice = "remove"
+            for each lst in lists
+                if lst.id = id and Str_Of(lst.acct) <> "" then Rs_PlaylistRemove(Str_Of(lst.acct))
+            end for
+        end if
         if choice = "toggle" or choice = "remove" or choice = "auto"
             Live_SaveLists(out)
             refreshSettings()
@@ -405,6 +583,16 @@ end sub
 
 function Live_Sections() as object
     sec = { id: "live", label: L("TV en vivo"), subtitle: L("Listas M3U y cuentas Xtream"), rows: [] }
+    sec.rows.Push(Set_Header(L("Cuenta RoosterTV")))
+    if Rs_SignedIn() then
+        who = Str_Of(St_Integrations().nuvioEmail)
+        if who = "" then who = L("Sesión iniciada")
+        sec.rows.Push(Set_Info("rstvWho", L("Sesión"), L("Tus listas y tus equipos se guardan en tu cuenta RoosterTV."), who))
+        sec.rows.Push(Set_Row("rstvSync", L("Sincronizar listas de la cuenta"), L("Trae las listas creadas en la web y quita las que borraste allí."), ""))
+        sec.rows.Push(Set_Row("rstvSports", L("Equipos seguidos"), L("Sigue equipos y ligas. Se guarda en tu cuenta para este perfil."), Rs_SportsTeams().Count().ToStr()))
+    else
+        sec.rows.Push(Set_Row("rstvSignIn", L("Iniciar sesión en RoosterTV"), L("Escanea el QR o escribe el código en la web de RoosterTV. Tus listas y equipos quedan en la cuenta."), ""))
+    end if
     sec.rows.Push(Set_Header(L("Listas")))
     lists = Live_Lists()
     if lists.Count() = 0 then sec.rows.Push(Set_Info("liveNone", L("Todavía no hay listas."), L("Agrega una lista M3U o una cuenta Xtream para ver canales en vivo con su guía."), ""))
@@ -557,6 +745,7 @@ function Live_Row(row as string) as boolean
     end if
     if row = "liveUnhide"
         if m.livePage <> invalid then m.livePage.command = { action: "unhideAll" } else Iptv_SaveStore("Hidden", {})
+        Rs_SetupDirty()
         Toast_Show(L("Se muestran otra vez todos los canales y grupos."))
         refreshSettings()
         return true
@@ -610,6 +799,30 @@ function Live_Row(row as string) as boolean
         Toast_Show(L("Actualizando canales y guía..."))
         return true
     end if
+    if row = "rstvSignIn"
+        Auth_Open("settings")
+        return true
+    end if
+    if row = "rstvSync"
+        lists = Rs_SyncPlaylists()
+        setup = Rs_SetupSync()
+        if Bool_Of(lists.ok, false)
+            Live_SaveLists(Live_Lists())
+            refreshSettings()
+        end if
+        if Bool_Of(lists.ok, false) and Bool_Of(setup.ok, false)
+            Toast_Show(L("Listas, favoritos y equipos sincronizados con la cuenta."))
+        else if Bool_Of(lists.ok, false)
+            Toast_Show(L("Listas sincronizadas. Los favoritos no: ") + Str_Of(setup.error))
+        else
+            showMessage(L("Cuenta RoosterTV"), Str_Of(lists.error))
+        end if
+        return true
+    end if
+    if row = "rstvSports"
+        Rs_SportsSheet()
+        return true
+    end if
     return false
 end function
 
@@ -639,9 +852,11 @@ function Live_Keyboard(kind as string, text as string, data as dynamic) as boole
         end for
         if pin = ""
             Iptv_SetPref("pin", "")
+            Rs_SetupDirty()
             Toast_Show(L("PIN quitado."))
         else if ok
             Iptv_SetPref("pin", pin)
+            Rs_SetupDirty()
             Toast_Show(L("PIN guardado."))
         else
             Toast_Show(L("El PIN debe tener de 4 a 8 números."))
@@ -678,6 +893,18 @@ function Live_Keyboard(kind as string, text as string, data as dynamic) as boole
         if (entry.type = "xtream" and (entry.server = "" or entry.user = "")) or (entry.type <> "xtream" and entry.url = "")
             showMessage(L("TV en vivo"), L("Faltan datos de la lista."))
             return true
+        end if
+        if Rs_SignedIn()
+            r = Rs_AccountPlaylistAdd(entry)
+            if Bool_Of(r.ok, false)
+                m.liveForm = invalid
+                Live_SaveLists(Live_Lists())
+                refreshSettings()
+                Toast_Show(L("Lista guardada en tu cuenta RoosterTV. Cargando canales..."))
+                focusCurrent()
+                return true
+            end if
+            Toast_Show(L("No se guardó en la cuenta. Se guarda en este Roku."))
         end if
         lists = Live_Lists()
         lists.Push(entry)
@@ -873,6 +1100,8 @@ sub Live_EpgSheet(lst as object)
 end sub
 
 function Live_GuideName(url as string) as string
+    ' Account playlists read their guide through the account, not from a URL.
+    if Left(LCase(url), 8) = "rstvepg:" then return L("Guía de la cuenta RoosterTV")
     host = Live_Host(url)
     path = url
     q = Instr(1, path, "?")

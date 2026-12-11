@@ -1,4 +1,60 @@
-# Nuvio TV for Roku
+# RoosterTV for Roku
+
+**This is the RoosterTV build.** It signs in to a RoosterTV account, keeps IPTV
+playlists and followed sports teams in that account, and plays Live TV through
+the RoosterTV backend.
+
+| What it does | Where it lives |
+| --- | --- |
+| Sign in with a QR code or a 6-character code | `components/Config.brs`, `components/Account.brs`, `components/views/AuthScreen.brs` |
+| Playlists in the account (M3U and Xtream) | `components/RoosterSync.brs` |
+| Channels and playback for account playlists | `components/Iptv.brs`, `components/views/LiveScreen.brs` |
+| Followed teams and scores | `components/Rooster.brs`, `components/LiveUi.brs` |
+| Find the channel that carries a game | `components/RoosterMatch.brs` |
+
+Open **Settings → Live TV** for the RoosterTV section: sign in, sync lists,
+follow teams, and see the games of your teams.
+
+Build the channel with `python3 tools/package.py` and install
+`dist/roostertv-roku-iptv.zip` (see [Building from source](#building-from-source)).
+
+Server and key: `components/Config.brs`. Change them there for another
+deployment.
+
+### What syncs with the account
+
+The same saved Live TV setup that the Android TV and mobile apps use:
+`livetv_cloud.setup` in the RoosterTV backend, encrypted at rest. Values use the
+same `{t, v}` wrapper and the same per-profile `_pN` suffix (profile 1 uses the
+bare key).
+
+| Key | What it holds |
+| --- | --- |
+| `favorites` | Channel keys, as a JSON string |
+| `hidden_channels` | Hidden channel keys, as a string set |
+| `hidden_groups` | Hidden group names, as a string set |
+| `sports_mine` | Followed teams, as a JSON string. Written only by `Rs_SportsSet`, so one path owns the key. |
+| `parental_pin` | The Live TV PIN (always synced) |
+
+Every other key stays as it is, so calendar follows, playlists, guides and
+settings written by the other apps are kept. A save is refused when another
+device changed the setup in between, and the sync runs again.
+
+Pick a game in **Settings → Live TV → Cuenta RoosterTV → Equipos seguidos →
+Partidos de mis equipos** and the channel that carries it opens. The matcher
+reads the guide you already have, looks 75 minutes before and 200 minutes after
+the start, drops studio, replay, classics and highlights programs, asks for both
+teams before it says "Coincide", and remembers your pick and the channels you
+marked as wrong.
+
+Account playlists sync the playlist from the account, including its provider
+login. The Roku then loads channels and the guide straight from the provider,
+so channel data is not stored in the backend; the backend keeps only the
+playlist. An M3U playlist uses the guide URL that its own file lists.
+
+Not in this build yet: DVR, Multiview, calendar, On Demand rows and the
+Profiles & Sync editor.
+
 
 **English** · [Español](README.es.md)
 
@@ -245,19 +301,27 @@ You can also connect to a [self-hosted Nuvio server](https://github.com/NuvioMed
 
 ## Building from source
 
-The channel is plain BrightScript and SceneGraph, so there is nothing to compile. Zip these files and folders from the repository root and sideload the result:
+The channel is plain BrightScript and SceneGraph, so there is nothing to compile. Run the packaging script from the repository root and sideload the ZIP you need from `dist/`:
 
 ```
-zip -r NuvioTV-Roku.zip manifest source components images web locale LICENSE
+python3 tools/package.py
 ```
 
-For the IPTV edition, add this line to `manifest` before zipping (you can also change `title`):
+It checks the manifest and every `pkg:/` reference first, then writes three ZIPs:
+
+| ZIP | Edition |
+| --- | --- |
+| `dist/roostertv-roku.zip` | Base channel |
+| `dist/roostertv-roku-iptv.zip` | Base channel plus Live TV (M3U and Xtream) |
+| `dist/roostertv-roku-iptv-lite.zip` | IPTV edition for Rokus that freeze or close with very big playlists |
+
+Add `--check` to run the checks without writing the ZIPs.
+
+The IPTV ZIPs add `edition=iptv` to the manifest inside the ZIP, and the IPTV Lite ZIP also adds `lite=1`. The manifest in the repository stays as it is. If you build the ZIP by hand instead, add those lines to `manifest` before zipping and include `web` in the archive:
 
 ```
-edition=iptv
+zip -r NuvioTV-Roku.zip manifest source components images web locale assets LICENSE
 ```
-
-For the IPTV Lite edition, also add `lite=1`.
 
 ### Translations
 

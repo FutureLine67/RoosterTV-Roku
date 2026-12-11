@@ -30,11 +30,11 @@ end sub
 
 sub render()
     m.global.setField("uiAct", "AuthScreen.render")
-    m.leftTitle.text = L("Iniciar sesión con QR")
-    m.leftDesc.text = L("Usa tu teléfono para iniciar sesión con correo y contraseña. En la TV solo se usa el QR para que sea más rápido.")
-    m.cardTitle.text = L("Inicio de sesión de cuenta")
-    m.cardSub.text = L("Escanea el QR, aprueba en el navegador y luego vuelve aquí.")
-    m.terms.text = L("Al registrarte o iniciar sesión, aceptas los Términos de Nuvio.")
+    m.leftTitle.text = L("Iniciar sesión en RoosterTV")
+    m.leftDesc.text = L("Escanea el QR o escribe el código de la TV en tu cuenta. La contraseña se escribe en el teléfono, nunca en la TV.")
+    m.cardTitle.text = Config_Brand()
+    m.cardSub.text = L("Escanea el QR o escribe el código en la web de RoosterTV y aprueba el acceso.")
+    m.terms.text = L("Al registrarte o iniciar sesión, aceptas los Términos de RoosterTV.")
     defs = [{ id: "refresh", label: L("Actualizar QR") }]
     if m.top.mode = "onboarding"
         defs.Push({ id: "skip", label: L("Continuar sin cuenta") })

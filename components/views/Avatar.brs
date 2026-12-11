@@ -50,7 +50,11 @@ end sub
 
 sub onPic()
     m.global.setField("uiAct", "Avatar.onPic")
-    m.mask.visible = m.top.avatar <> "" and m.pic.loadStatus = "ready"
+    ready = m.top.avatar <> "" and m.pic.loadStatus = "ready"
+    m.mask.visible = ready
+    ' The disc stays hidden under a ready avatar, so its edge never shows at the
+    ' corners of a square picture on players that cannot mask images.
+    m.disc.visible = not ready
 end sub
 
 function Av_Disc(size as integer) as string
