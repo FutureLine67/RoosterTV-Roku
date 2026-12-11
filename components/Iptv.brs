@@ -309,31 +309,26 @@ function Iptv_Xtream(lst as object, out as object, epgs as object) as integer
             if type(c) = "roAssociativeArray" then cats[Str_Any(c.category_id)] = Str_Of(c.category_name)
         end for
     end if
+    ' Stream the list to a file and read it in chunks. The JSON of a big account
+    ' is several MB and does not fit in memory on a small Roku, so the M3U file
+    ' is tried first and the JSON API is only the fallback.
+    ath = "cachefs:/iptv_list.m3u"
+    DeleteFile(ath)
+    code = Iptv_FetchFile(base + "/get.php?username=" + user + "&password=" + pass + "&type=m3u_plus&output=ts", ath, 300000, { step: "load", stage: "fetch" })
+    if code = 200
+        n = Iptv_ParseM3u(ath, lst, out, epgs)
+        DeleteFile(ath)
+        if n >= 0
+            epgs.Push(base + "/xmltv.php?username=" + user + "&password=" + pass)
+            return n
+        end if
+    end if
+    DeleteFile(ath)
+    Dbg_Log("iptv m3u failed, json path" + Dbg_Mem())
     r = Iptv_Fetch(api + "&action=get_live_streams", 90000)
     if App_Lite()
         Dbg_Log("iptv xtream got " + Int(Len(r.body) / 1024).ToStr() + "KB" + Dbg_Mem())
         sleep(50)
-    end if
-    ' A big JSON list (several MB) costs far more memory than this Roku has once
-    ' it is parsed. Stream the same channels as M3U to a file and read it in
-    ' chunks instead, the way other Roku IPTV apps do it.
-    if Len(r.body) > 2000000
-        Dbg_Log("iptv list big, m3u path " + Int(Len(r.body) / 1024).ToStr() + "KB" + Dbg_Mem())
-        r = invalid
-        ath = "cachefs:/iptv_list.m3u"
-        DeleteFile(ath)
-        code = Iptv_FetchFile(base + "/get.php?username=" + user + "&password=" + pass + "&type=m3u_plus&output=ts", ath, 300000, { step: "load", stage: "fetch" })
-        if code = 200
-            n = Iptv_ParseM3u(ath, lst, out, epgs)
-            DeleteFile(ath)
-            if n >= 0
-                epgs.Push(base + "/xmltv.php?username=" + user + "&password=" + pass)
-                return n
-            end if
-        end if
-        DeleteFile(ath)
-        ' The M3U did not work: keep the JSON path so the list still loads.
-        r = Iptv_Fetch(api + "&action=get_live_streams", 90000)
     end if
     j = ParseJson(r.body)
     r = invalid

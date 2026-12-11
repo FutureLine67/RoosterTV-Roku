@@ -4,6 +4,11 @@ All notable changes to Nuvio TV for Roku are listed here. This changelog only co
 
 **English** · [Español](CHANGELOG.es.md)
 
+## [0.0.6] - 2026-12-11
+
+### Changed
+- An Xtream list is now downloaded as an M3U file and read in chunks first. The JSON API is only the fallback, so the app no longer holds a multi-MB channel list in memory before it starts.
+
 ## [0.0.5] - 2026-12-11
 
 ### Changed
