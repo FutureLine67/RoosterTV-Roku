@@ -4,6 +4,11 @@ All notable changes to Nuvio TV for Roku are listed here. This changelog only co
 
 **English** · [Español](CHANGELOG.es.md)
 
+## [0.0.3] - 2026-12-11
+
+### Fixed
+- A big Xtream playlist (several MB of channel JSON) is no longer parsed in one piece. The app now downloads the same list as M3U to a file and reads it in 256 KB chunks, the way other Roku IPTV apps do it. This cuts the memory peak that froze Live TV at "loading channels". Small lists keep the JSON path, and a failed M3U download falls back to it.
+
 ## [0.0.2] - 2026-12-11
 
 ### Fixed
