@@ -804,19 +804,12 @@ function Live_Row(row as string) as boolean
         return true
     end if
     if row = "rstvSync"
-        lists = Rs_SyncPlaylists()
-        setup = Rs_SetupSync()
-        if Bool_Of(lists.ok, false)
-            Live_SaveLists(Live_Lists())
-            refreshSettings()
-        end if
-        if Bool_Of(lists.ok, false) and Bool_Of(setup.ok, false)
-            Toast_Show(L("Listas, favoritos y equipos sincronizados con la cuenta."))
-        else if Bool_Of(lists.ok, false)
-            Toast_Show(L("Listas sincronizadas. Los favoritos no: ") + Str_Of(setup.error))
-        else
-            showMessage(L("Cuenta RoosterTV"), Str_Of(lists.error))
-        end if
+        if m.rsSyncTask <> invalid then return true
+        m.rsSyncTask = CreateObject("roSGNode", "IptvTask")
+        m.rsSyncTask.mode = "sync"
+        m.rsSyncTask.observeField("result", "onRsSync")
+        m.rsSyncTask.control = "RUN"
+        Toast_Show(L("Sincronizando listas y equipos..."))
         return true
     end if
     if row = "rstvSports"
@@ -825,6 +818,26 @@ function Live_Row(row as string) as boolean
     end if
     return false
 end function
+
+sub onRsSync()
+    t = m.rsSyncTask
+    if t = invalid then return
+    t.unobserveField("result")
+    r = t.result
+    m.rsSyncTask = invalid
+    if type(r) <> "roAssociativeArray" then return
+    if Bool_Of(r.ok, false)
+        Live_SaveLists(Live_Lists())
+        refreshSettings()
+        if Bool_Of(r.setupOk, false)
+            Toast_Show(L("Listas, favoritos y equipos sincronizados con la cuenta."))
+        else
+            Toast_Show(L("Listas sincronizadas. Los favoritos no: ") + Str_Of(r.setupError))
+        end if
+    else
+        showMessage(L("Cuenta RoosterTV"), Str_Of(r.error))
+    end if
+end sub
 
 function Live_Host(url as string) as string
     a = url

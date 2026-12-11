@@ -55,6 +55,7 @@ sub init()
     m.guideAsked = {}
     m.loaded = false
     m.loading = false
+    m.rsStartup = true
     m.epgLoading = false
     m.epgReady = false
     m.epgText = ""
@@ -291,9 +292,11 @@ sub Live_Load(force as boolean)
         m.loadTask.unobserveField("progress")
         m.loadTask.unobserveField("vod")
     end if
+    startup = Bool_Of(m.rsStartup, false)
+    m.rsStartup = false
     m.loadTask = CreateObject("roSGNode", "IptvTask")
     m.loadTask.mode = "load"
-    m.loadTask.params = { force: force, gen: gen }
+    m.loadTask.params = { force: force, gen: gen, startup: startup }
     m.loadTask.observeField("channels", "onChannels")
     m.loadTask.observeField("result", "onEpgDone")
     m.loadTask.observeField("progress", "onEpgProgress")
@@ -330,6 +333,10 @@ sub onChannels_Run(event as object)
     m.epgText = ""
     m.epgAt = Live_Now()
     Dbg_Log("live channels " + m.all.Count().ToStr() + Dbg_Mem())
+    ' The startup task can change favorites, hidden channels and the PIN, so read
+    ' them again before the groups are built.
+    Live_PrefsLoad()
+    Live_FavLoad()
     Live_BuildGroups()
     m.groupIdx = Groups_Initial()
     Live_ApplyGroup(true)

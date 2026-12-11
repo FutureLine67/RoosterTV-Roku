@@ -9,6 +9,9 @@ sub execute()
     if mode = "load"
         m.iptvGen = ToInt(p.gen, 0)
         force = Bool_Of(p.force, false)
+        ' Account work stays off the screen thread. This task runs it before the
+        ' channel load, so choosing a profile never freezes the picker.
+        if Bool_Of(p.startup, false) then Rs_StartupSync()
         r = Iptv_Load(force)
         pack = r.pack
         if pack = invalid then pack = { ok: Bool_Of(r.ok, false), errors: r.errors, count: 0 }
@@ -74,6 +77,10 @@ sub execute()
     else if mode = "vodFix"
         Vod_Fix(Str_Of(p.ref), Str_Of(p.id))
         m.top.result = { mode: "vodFix", id: Str_Of(p.id) }
+    else if mode = "sync"
+        lists = Rs_SyncPlaylists()
+        setup = Rs_SetupSync()
+        m.top.result = { mode: "sync", ok: Bool_Of(lists.ok, false), added: ToInt(lists.added, 0), error: Str_Of(lists.error), setupOk: Bool_Of(setup.ok, false), setupError: Str_Of(setup.error) }
     else if mode = "art"
         titles = p.titles
         if type(titles) <> "roArray" then titles = []

@@ -428,9 +428,6 @@ sub Profile_Enter(pid as string)
         ' before the profile was chosen is throttled for two minutes and would
         ' leave Continue Watching and the library empty.
         startQuietSync(true)
-        ' The account lists belong to the active profile, so sync them here and
-        ' not in init, where no profile is selected yet.
-        Rs_StartupSync()
     else
         focusCurrent()
     end if

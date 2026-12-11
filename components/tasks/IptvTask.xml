@@ -19,6 +19,7 @@
     <script type="text/brightscript" uri="pkg:/components/Iptv.brs" />
     <script type="text/brightscript" uri="pkg:/components/Rooster.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterSync.brs" />
+    <script type="text/brightscript" uri="pkg:/components/RoosterSetup.brs" />
     <script type="text/brightscript" uri="pkg:/components/Vod.brs" />
     <script type="text/brightscript" uri="pkg:/components/VodBuild.brs" />
     <script type="text/brightscript" uri="pkg:/components/tasks/IptvTask.brs" />
