@@ -43,23 +43,27 @@ sub Main(args as dynamic)
 end sub
 
 function UiLanguage() as string
-    choice = "auto"
+    choice = "en"
     section = CreateObject("roRegistrySection", "nuviotv")
     if section.Exists("settings")
         saved = ParseJson(section.Read("settings"))
         if type(saved) = "roAssociativeArray"
             value = saved["uiLang"]
-            if value <> invalid and GetInterface(value, "ifString") <> invalid then choice = value
+            if value <> invalid and GetInterface(value, "ifString") <> invalid and value <> "" then choice = value
         end if
     end if
     codes = ["es", "en", "pt", "fr", "de", "it", "nl", "pl", "tr", "ro", "cs", "hu"]
-    locale = LCase(Left(CreateObject("roDeviceInfo").GetCurrentLocale(), 2))
-    found = "en"
+    ' The RoosterTV build starts in English. "Automático" still follows the
+    ' Roku language when a person picks it on purpose.
+    if LCase(choice) = "auto"
+        locale = LCase(Left(CreateObject("roDeviceInfo").GetCurrentLocale(), 2))
+        for each c in codes
+            if c = locale then return c
+        end for
+        return "en"
+    end if
     for each c in codes
-        if c = locale then found = c
+        if c = choice then return c
     end for
-    for each c in codes
-        if c = choice then found = c
-    end for
-    return found
+    return "en"
 end function

@@ -189,7 +189,7 @@ function Settings_Model() as object
     appearance.rows.Push(Set_Row("accent", L("Color de acento"), L("Se usa en el foco, barras de progreso y botones. Elige uno o crea el tuyo."), St_ColorName(prefs.accent)))
     langs = Ui_LangNames()
     uiLang = Str_Of(St_Settings()["uiLang"])
-    if not langs.DoesExist(uiLang) then uiLang = "auto"
+    if not langs.DoesExist(uiLang) then uiLang = "en"
     appearance.rows.Push(Set_Row("uiLang", L("Idioma de la interfaz"), L("El idioma del canal. Automático usa el idioma de tu Roku."), langs[uiLang]))
 
     appearance.rows.Push(Set_Header(L("Modo ambiente")))
