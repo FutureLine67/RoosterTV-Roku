@@ -4,6 +4,14 @@ All notable changes to Nuvio TV for Roku are listed here. This changelog only co
 
 **English** · [Español](CHANGELOG.es.md)
 
+## [0.0.7] - 2026-12-11
+
+### Fixed
+- Opening one category could still freeze the app, because many providers ignore the category filter and send the whole account back. The app now keeps only the channels of the category you opened, so one category no longer brings the other 20,000 channels with it.
+- Category mode now turns on for any account with an Xtream list, even when the same account also has a plain M3U list. Before, one M3U list turned category mode off and the app loaded every channel at once.
+- A plain M3U list now shows as its own row in the category list and is read only when you open it.
+- Picking the category that is already in memory no longer reads it a second time.
+
 ## [0.0.6] - 2026-12-11
 
 ### Changed

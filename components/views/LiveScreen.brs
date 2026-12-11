@@ -307,12 +307,9 @@ sub Live_Load(force as boolean)
     ' first, then only the channels of the category the viewer opens.
     m.lazy = false
     lists = Iptv_Lists()
-    if lists.Count() > 0
-        m.lazy = true
-        for each lst in lists
-            if lst.on <> false and Str_Of(lst.type) <> "xtream" then m.lazy = false
-        end for
-    end if
+    for each lst in lists
+        if lst.on <> false and Str_Of(lst.type) = "xtream" then m.lazy = true
+    end for
     if m.lazy
         m.loadTask.mode = "cats"
         m.loadTask.observeField("result", "onCatsDone")
@@ -361,6 +358,12 @@ end sub
 sub Live_LoadCat(grp as object)
     cat = grp.cat
     if type(cat) <> "roAssociativeArray" then return
+    ' Picking the category that is already in memory must not read it again.
+    if Str_Of(m.catLoaded) = grp.label and m.all.Count() > 0
+        m.groupLabel = grp.label
+        Live_ApplyGroup(true)
+        return
+    end if
     m.catWant = grp.label
     m.loaded = false
     m.loading = true

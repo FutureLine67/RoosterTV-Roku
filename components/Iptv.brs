@@ -166,34 +166,71 @@ end function
 function Iptv_Categories(lists as object) as object
     out = []
     for each lst in lists
-        if lst.on <> false and Str_Of(lst.type) = "xtream"
+        if lst.on <> false
             lid = Str_Of(lst.id)
             acct = Str_Of(lst.acct)
-            j = invalid
-            if acct <> "" and Str_Of(lst.server) = ""
-                r = Rs_Catalog(acct, "xtream", "get_live_categories", "")
-                j = ParseJson(r.body)
+            if Str_Of(lst.type) <> "xtream"
+                ' A plain M3U list has no categories to ask for, so it gets one
+                ' row that reads its channels only when it is opened.
+                out.Push({ lid: lid, acct: acct, cat: "", label: Str_Of(lst.name), m3u: true })
             else
-                r = Iptv_Fetch(Iptv_Api(lst) + "&action=get_live_categories", 30000)
-                j = ParseJson(r.body)
-            end if
-            if type(j) = "roArray"
-                for each c in j
-                    if type(c) = "roAssociativeArray" and Str_Any(c.category_id) <> ""
-                        out.Push({ lid: lid, acct: acct, cat: Str_Any(c.category_id), label: Str_Of(c.category_name) })
-                    end if
-                end for
+                j = invalid
+                if acct <> "" and Str_Of(lst.server) = ""
+                    r = Rs_Catalog(acct, "xtream", "get_live_categories", "")
+                    j = ParseJson(r.body)
+                else
+                    r = Iptv_Fetch(Iptv_Api(lst) + "&action=get_live_categories", 30000)
+                    j = ParseJson(r.body)
+                end if
+                if type(j) = "roArray"
+                    for each c in j
+                        if type(c) = "roAssociativeArray" and Str_Any(c.category_id) <> ""
+                            out.Push({ lid: lid, acct: acct, cat: Str_Any(c.category_id), label: Str_Of(c.category_name) })
+                        end if
+                    end for
+                end if
             end if
         end if
     end for
     return out
 end function
 
+' Read the channels of a plain M3U list on demand.
+function Iptv_M3uPack(lst as object, group as string) as object
+    out = []
+    tmp = "cachefs:/iptv_list.m3u"
+    DeleteFile(tmp)
+    code = 0
+    if Str_Of(lst.acct) <> "" and Str_Of(lst.url) = ""
+        cat = Rs_Catalog(Str_Of(lst.acct), "m3u", "", "")
+        if cat.ok and Str_Of(cat.body) <> ""
+            WriteAsciiFile(tmp, cat.body)
+            code = 200
+        end if
+    else
+        code = Iptv_FetchFile(Iptv_RawUrl(Str_Of(lst.url)), tmp, 180000)
+    end if
+    extra = []
+    if code >= 200 and code < 300 then Iptv_ParseM3u(tmp, lst, out, extra)
+    DeleteFile(tmp)
+    if group <> ""
+        for each c in out
+            c.g = group
+        end for
+    end if
+    return out
+end function
+
 ' The channels of one category, in the same packed form the full load uses.
 function Iptv_GroupPack(lid as string, cat as string, name as string, acct as string) as object
     out = []
+    cap = Iptv_MaxChannels()
     for each lst in Iptv_All()
         if Str_Of(lst.id) = lid
+            if cat = "" and Str_Of(lst.type) <> "xtream"
+                out = Iptv_M3uPack(lst, name)
+                return Iptv_Pack({ ok: out.Count() > 0, errors: [], channels: out })
+            end if
             j = invalid
             if acct <> "" and Str_Of(lst.server) = ""
                 r = Rs_Catalog(acct, "xtream", "get_live_streams", "category_id=" + cat.EncodeUriComponent())
@@ -206,9 +243,16 @@ function Iptv_GroupPack(lid as string, cat as string, name as string, acct as st
             if type(j) = "roArray"
                 for each s in j
                     if type(s) = "roAssociativeArray"
-                        sid = Str_Any(s.stream_id)
-                        out.Push({ k: lid + ":" + sid, n: Str_Of(s.name), l: Str_Of(s.stream_icon), g: name, e: Str_Of(s.epg_channel_id), t: Str_Of(s.epg_channel_id), s: lid, u: base + "/live/" + Str_Of(lst.user) + "/" + Str_Of(lst.pass) + "/" + sid + ".m3u8" })
-                        Task_Yield(out.Count(), 200)
+                        ' Some providers ignore category_id and send the whole
+                        ' account. Keep only this category so that one category
+                        ' never fills the Roku with the other 20,000 channels.
+                        if cat = "" or Str_Any(s.category_id) = "" or Str_Any(s.category_id) = cat
+                            if out.Count() < cap
+                                sid = Str_Any(s.stream_id)
+                                out.Push({ k: lid + ":" + sid, n: Str_Of(s.name), l: Str_Of(s.stream_icon), g: name, e: Str_Of(s.epg_channel_id), t: Str_Of(s.epg_channel_id), s: lid, u: base + "/live/" + Str_Of(lst.user) + "/" + Str_Of(lst.pass) + "/" + sid + ".m3u8" })
+                                Task_Yield(out.Count(), 200)
+                            end if
+                        end if
                     end if
                 end for
             end if
