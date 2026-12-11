@@ -105,6 +105,10 @@ sub init()
     m.global.addField("focusCard", "node", true)
     m.global.addFields({ expandShift: 0.0, expandIndex: -1, syncDirty: 0, corners: "auto", uiAct: "", iptvGen: 0 })
     Mask_Global()
+    ' One mask bitmap per poster is the heaviest part of the home. Skip it on a
+    ' Roku that runs in Light mode or is already short on memory.
+    m.global.addField("cardMasks", "boolean", false)
+    m.global.cardMasks = not Perf_Light() and not Perf_LowMem()
     m.global.observeField("syncDirty", "onSyncDirty")
     m.global.addField("activity", "boolean", true)
     m.global.addField("stVer", "integer", false)

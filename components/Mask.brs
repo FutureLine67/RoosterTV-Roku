@@ -28,6 +28,29 @@ sub Mask_Apply(node as object, w as dynamic, h as dynamic)
     node.maskSize = [Int(w + 0.5), Int(h + 0.5)]
 end sub
 
+' A poster card with a mask pays for one extra bitmap, and a full home can show
+' hundreds of cards. Small or busy Rokus run out of memory that way, so those
+' devices draw the cards plainly and keep the rounded edge only where it costs
+' little (avatars, the focused card).
+function Mask_Heavy() as boolean
+    if not Mask_On() then return false
+    ' The main scene sets this once: false in Light mode or on a small Roku.
+    if m.global <> invalid and m.global.hasField("cardMasks") then return m.global.cardMasks
+    try
+        dev = CreateObject("roDeviceInfo")
+        lvl = dev.GetGeneralMemoryLevel()
+        if lvl = "low" or lvl = "critical" then return false
+        mon = CreateObject("roAppMemoryMonitor")
+        if mon <> invalid
+            avail = mon.GetChannelAvailableMemory()
+            if avail <> invalid and avail > 0 and avail < 150000 then return false
+        end if
+    catch e
+        return false
+    end try
+    return true
+end function
+
 function Mask_Circle(url as string, size as integer) as string
     if url = "" or Mask_On() or LCase(Left(url, 4)) <> "http" then return url
     if Instr(1, url, "wsrv.nl") > 0 then return url

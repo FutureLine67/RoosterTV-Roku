@@ -4,6 +4,13 @@ All notable changes to Nuvio TV for Roku are listed here. This changelog only co
 
 **English** · [Español](CHANGELOG.es.md)
 
+## [0.0.1] - 2026-12-11
+
+Alpha numbering starts here: updates use 0.0.x until the app leaves alpha.
+
+### Fixed
+- The home no longer makes one mask bitmap per poster on a Roku that is short on memory or runs in Light mode. The cards draw plainly instead, which removes the heaviest part of a full home and stops the stall when the rows appear.
+
 ## [0.3.0] - 2026-12-11
 
 ### Fixed

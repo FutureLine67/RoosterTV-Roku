@@ -1060,9 +1060,27 @@ function Perf_Light() as boolean
     if mode = "auto"
         light = CreateObject("roRegistrySection", "nuviotv_perf").Read("auto") = "1"
         if not light then light = LCase(Str_Of(CreateObject("roDeviceInfo").GetGraphicsPlatform())) = "directfb"
+        ' A Roku that is already short on memory will not survive the full home.
+        if not light then light = Perf_LowMem()
     end if
     m.perfLight = light
     return light
+end function
+
+' True when this Roku is short on memory right now.
+function Perf_LowMem() as boolean
+    try
+        lvl = CreateObject("roDeviceInfo").GetGeneralMemoryLevel()
+        if lvl = "low" or lvl = "critical" then return true
+        mon = CreateObject("roAppMemoryMonitor")
+        if mon <> invalid
+            avail = mon.GetChannelAvailableMemory()
+            if avail <> invalid and avail > 0 and avail < 150000 then return true
+        end if
+    catch e
+        return false
+    end try
+    return false
 end function
 
 sub Perf_SetMode(mode as string)

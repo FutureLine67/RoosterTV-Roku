@@ -18,6 +18,17 @@ sub init()
     m.watchedDot = m.top.findNode("watchedDot")
     m.seenRow = false
     m.body = m.top.findNode("body")
+    ' On a device that cannot afford one mask bitmap per card, draw the artwork
+    ' plainly in the same spot. The mask group then stays empty and cheap.
+    if not Mask_Heavy()
+        try
+            m.body.insertChild(m.art, 2)
+        catch e
+            if m.art.getParent() <> invalid then m.art.getParent().removeChild(m.art)
+            m.body.insertChild(m.art, 2)
+        end try
+        m.mask.visible = false
+    end if
     m.under = m.body.createChild("Label")
     m.under.font = "font:SmallestSystemFont"
     m.under.font.size = 22
