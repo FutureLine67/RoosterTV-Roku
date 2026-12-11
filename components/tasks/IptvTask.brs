@@ -77,6 +77,15 @@ sub execute()
     else if mode = "vodFix"
         Vod_Fix(Str_Of(p.ref), Str_Of(p.id))
         m.top.result = { mode: "vodFix", id: Str_Of(p.id) }
+    else if mode = "cats"
+        lists = Iptv_Lists()
+        cats = Iptv_Categories(lists)
+        m.top.result = { mode: "cats", ok: cats.Count() > 0, cats: cats }
+    else if mode = "group"
+        Iptv_LoadStep("fetch")
+        pack = Iptv_GroupPack(Str_Of(p.lid), Str_Of(p.cat), Str_Of(p.group), Str_Of(p.acct))
+        m.top.channels = pack
+        m.top.result = { mode: "group", ok: Bool_Of(pack.ok, false), count: ToInt(pack.count, 0) }
     else if mode = "sync"
         lists = Rs_SyncPlaylists()
         setup = Rs_SetupSync()

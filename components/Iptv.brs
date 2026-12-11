@@ -150,6 +150,74 @@ function Iptv_XtreamOnly(lists as object) as boolean
     return any
 end function
 
+' Category-first loading: read the category names, then only the channels of
+' the category the viewer opens. This keeps the memory flat on a big account.
+function Iptv_Lazy(lists as object) as boolean
+    for each lst in lists
+        if lst.on <> false and Str_Of(lst.type) = "xtream" then return true
+    end for
+    return false
+end function
+
+function Iptv_Api(lst as object) as string
+    return Iptv_Server(Str_Of(lst.server)) + "/player_api.php?username=" + Str_Of(lst.user).EncodeUriComponent() + "&password=" + Str_Of(lst.pass).EncodeUriComponent()
+end function
+
+function Iptv_Categories(lists as object) as object
+    out = []
+    for each lst in lists
+        if lst.on <> false and Str_Of(lst.type) = "xtream"
+            lid = Str_Of(lst.id)
+            acct = Str_Of(lst.acct)
+            j = invalid
+            if acct <> "" and Str_Of(lst.server) = ""
+                r = Rs_Catalog(acct, "xtream", "get_live_categories", "")
+                j = ParseJson(r.body)
+            else
+                r = Iptv_Fetch(Iptv_Api(lst) + "&action=get_live_categories", 30000)
+                j = ParseJson(r.body)
+            end if
+            if type(j) = "roArray"
+                for each c in j
+                    if type(c) = "roAssociativeArray" and Str_Any(c.category_id) <> ""
+                        out.Push({ lid: lid, acct: acct, cat: Str_Any(c.category_id), label: Str_Of(c.category_name) })
+                    end if
+                end for
+            end if
+        end if
+    end for
+    return out
+end function
+
+' The channels of one category, in the same packed form the full load uses.
+function Iptv_GroupPack(lid as string, cat as string, name as string, acct as string) as object
+    out = []
+    for each lst in Iptv_All()
+        if Str_Of(lst.id) = lid
+            j = invalid
+            if acct <> "" and Str_Of(lst.server) = ""
+                r = Rs_Catalog(acct, "xtream", "get_live_streams", "category_id=" + cat.EncodeUriComponent())
+                j = ParseJson(r.body)
+            else
+                r = Iptv_Fetch(Iptv_Api(lst) + "&action=get_live_streams&category_id=" + cat, 90000)
+                j = ParseJson(r.body)
+            end if
+            base = Iptv_Server(Str_Of(lst.server))
+            if type(j) = "roArray"
+                for each s in j
+                    if type(s) = "roAssociativeArray"
+                        sid = Str_Any(s.stream_id)
+                        out.Push({ k: lid + ":" + sid, n: Str_Of(s.name), l: Str_Of(s.stream_icon), g: name, e: Str_Of(s.epg_channel_id), t: Str_Of(s.epg_channel_id), s: lid, u: base + "/live/" + Str_Of(lst.user) + "/" + Str_Of(lst.pass) + "/" + sid + ".m3u8" })
+                        Task_Yield(out.Count(), 200)
+                    end if
+                end for
+            end if
+            exit for
+        end if
+    end for
+    return Iptv_Pack({ ok: true, errors: [], channels: out })
+end function
+
 sub Iptv_VodAgain(lists as object)
     Vod_Begin(Iptv_Sig(lists))
     for each lst in lists

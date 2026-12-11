@@ -1108,6 +1108,8 @@
  "Cambiar gu\u00eda (XMLTV)": "Change guide (XMLTV)",
  "Cargando canales...": "Loading channels...",
  "Buscando tus listas": "Finding your playlists",
+ "Elige una categoría para ver sus canales": "Pick a category to see its channels",
+ "No se pudieron leer las categorías. Presiona Atrás e inténtalo otra vez.": "Could not read the categories. Press Back and try again.",
  "Descargando canales de tu proveedor": "Downloading channels from your provider",
  "Leyendo canales": "Reading channels",
  "Preparando canales": "Preparing channels",

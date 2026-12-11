@@ -39,6 +39,10 @@ sub Groups_Init()
 end sub
 
 sub Live_BuildGroups()
+    if Bool_Of(m.lazy, false)
+        Live_BuildCatGroups()
+        return
+    end if
     counts = {}
     for each g in m.gOrder
         counts[g] = m.gCounts[g]
@@ -82,6 +86,20 @@ sub Live_BuildGroups()
     if m.groupIdx >= m.groups.Count() then m.groupIdx = Groups_Find("all")
 end sub
 
+' In category mode the group list is the account categories, and the channels
+' of a category load only when it is opened.
+sub Live_BuildCatGroups()
+    m.groups = [{ id: "fav", label: L("Favoritos"), count: -1 }, { id: "recent", label: L("Vistos recientemente"), count: -1 }]
+    for each c in m.cats
+        m.groups.Push({ id: "cat", label: Str_Of(c.label), count: -1, cat: c })
+    end for
+    if m.groupLabel <> invalid
+        idx = Groups_FindLabel(m.groupLabel)
+        if idx >= 0 then m.groupIdx = idx
+    end if
+    if m.groupIdx >= m.groups.Count() then m.groupIdx = 0
+end sub
+
 function Groups_Find(id as string) as integer
     for i = 0 to m.groups.Count() - 1
         if m.groups[i].id = id then return i
@@ -97,6 +115,7 @@ function Groups_FindLabel(label as string) as integer
 end function
 
 function Groups_Initial() as integer
+    if Bool_Of(m.lazy, false) then return 0
     if Bool_Of(m.prefs.lastGroup, true)
         last = Str_Of(St_Get("iptvLastGroup_" + St_ActiveProfile().id, ""))
         if last <> ""
@@ -121,6 +140,17 @@ sub Live_ApplyGroup(resetSel as boolean)
     else if grp.id = "recent"
         for each k in Live_Recent()
             if m.keyIndex <> invalid and m.keyIndex.DoesExist(k) and not m.hidden.DoesExist(k) then m.view.Push(m.keyIndex[k])
+        end for
+    else if Bool_Of(m.lazy, false) and grp.id = "cat"
+        if Str_Of(m.catLoaded) <> grp.label
+            m.status.text = L("Elige una categoría para ver sus canales")
+            m.status.visible = true
+            Live_Render()
+            return
+        end if
+        hasHidden = m.hidden.Count() > 0
+        for i = 0 to m.all.Count() - 1
+            if not (hasHidden and m.hidden.DoesExist(m.allKeys[i])) then m.view.Push(i)
         end for
     else
         hasHidden = m.hidden.Count() > 0
@@ -170,7 +200,11 @@ sub Live_ApplyGroup(resetSel as boolean)
         m.status.text = L("Cargando canales...")
         m.status.visible = true
     else if m.all.Count() = 0
-        m.status.text = L("Todavía no hay canales. Agrega una lista M3U o una cuenta Xtream en Ajustes → TV en vivo.")
+        if Bool_Of(m.lazy, false)
+            m.status.text = L("Elige una categoría para ver sus canales")
+        else
+            m.status.text = L("Todavía no hay canales. Agrega una lista M3U o una cuenta Xtream en Ajustes → TV en vivo.")
+        end if
         m.status.visible = true
     else if m.view.Count() = 0 and grp.id = "fav"
         m.status.text = L("Aún no tienes favoritos. Presiona * en un canal para agregarlo.")
@@ -218,7 +252,7 @@ sub Groups_Render()
             grp = m.groups[i]
             node.g.visible = true
             node.lb.text = grp.label
-            node.cnt.text = ToInt(grp.count, 0).ToStr()
+            if ToInt(grp.count, 0) >= 0 then node.cnt.text = ToInt(grp.count, 0).ToStr() else node.cnt.text = ""
             icon = ""
             if grp.id = "fav" or Bool_Of(grp.star, false) then icon = "pkg:/images/ic_star.png"
             if Bool_Of(grp.locked, false) and not m.unlocked.DoesExist(grp.label) then icon = "pkg:/images/ic_lock.png"
@@ -288,10 +322,15 @@ sub Groups_Pick(idx as integer)
         return
     end if
     m.groupIdx = idx
-    St_Set("iptvLastGroup_" + St_ActiveProfile().id, grp.label)
+    St_Set("iptvLastGroup_" + Str_Of(St_ActiveProfile().id), grp.label)
     m.groupPanel.visible = false
     m.zone = "grid"
     m.top.event = { action: "panel", on: false }
+    if Bool_Of(m.lazy, false) and grp.id = "cat"
+        m.groupLabel = grp.label
+        Live_LoadCat(grp)
+        return
+    end if
     Live_ApplyGroup(true)
     if m.mode = "watch"
         m.sel = Watch_PlayingPos()

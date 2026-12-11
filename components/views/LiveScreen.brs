@@ -55,6 +55,10 @@ sub init()
     m.guideAsked = {}
     m.loaded = false
     m.loading = false
+    m.lazy = false
+    m.cats = []
+    m.catLoaded = ""
+    m.catWant = ""
     m.rsStartup = true
     m.epgLoading = false
     m.epgReady = false
@@ -200,6 +204,10 @@ function Live_ProfileChanged() as boolean
     m.keyIndex = invalid
     m.unlocked = {}
     m.startedLast = false
+    m.lazy = false
+    m.cats = []
+    m.catLoaded = ""
+    m.catWant = ""
     Live_PrefsLoad()
     Live_Layout()
     Live_FavLoad()
@@ -295,6 +303,22 @@ sub Live_Load(force as boolean)
     startup = Bool_Of(m.rsStartup, false)
     m.rsStartup = false
     m.loadTask = CreateObject("roSGNode", "IptvTask")
+    ' An Xtream account can hold thousands of channels. Read the category names
+    ' first, then only the channels of the category the viewer opens.
+    m.lazy = false
+    lists = Iptv_Lists()
+    if lists.Count() > 0
+        m.lazy = true
+        for each lst in lists
+            if lst.on <> false and Str_Of(lst.type) <> "xtream" then m.lazy = false
+        end for
+    end if
+    if m.lazy
+        m.loadTask.mode = "cats"
+        m.loadTask.observeField("result", "onCatsDone")
+        m.loadTask.control = "RUN"
+        return
+    end if
     m.loadTask.mode = "load"
     m.loadTask.params = { force: force, gen: gen, startup: startup }
     m.loadTask.observeField("channels", "onChannels")
@@ -302,6 +326,63 @@ sub Live_Load(force as boolean)
     m.loadTask.observeField("progress", "onEpgProgress")
     m.loadTask.observeField("vod", "onVodReady")
     m.loadTask.control = "RUN"
+end sub
+
+sub onCatsDone(event as object)
+    m.global.setField("uiAct", "LiveScreen.onCatsDone")
+    task = event.getRoSGNode()
+    if m.loadTask = invalid or not task.isSameNode(m.loadTask) then return
+    task.unobserveField("result")
+    m.loading = false
+    r = task.result
+    m.cats = []
+    if type(r) = "roAssociativeArray" and type(r.cats) = "roArray" then m.cats = r.cats
+    m.catLoaded = ""
+    m.loaded = true
+    if m.cats.Count() = 0
+        m.status.text = L("No se pudieron leer las categorías. Presiona Atrás e inténtalo otra vez.")
+        m.status.visible = true
+        Live_Render()
+        return
+    end if
+    m.groupIdx = 0
+    m.groupLabel = ""
+    Live_BuildGroups()
+    m.groupIdx = 0
+    m.groupLabel = ""
+    m.all = []
+    m.allKeys = []
+    m.allGroups = []
+    m.view = []
+    Live_Render()
+    Groups_Open()
+end sub
+
+sub Live_LoadCat(grp as object)
+    cat = grp.cat
+    if type(cat) <> "roAssociativeArray" then return
+    m.catWant = grp.label
+    m.loaded = false
+    m.loading = true
+    m.status.text = L("Cargando canales...")
+    m.status.visible = true
+    if m.loadTask <> invalid
+        m.loadTask.unobserveField("result")
+        m.loadTask.control = "STOP"
+    end if
+    m.loadTask = CreateObject("roSGNode", "IptvTask")
+    m.loadTask.mode = "group"
+    m.loadTask.params = { lid: Str_Of(cat.lid), cat: Str_Of(cat.cat), acct: Str_Of(cat.acct), group: grp.label }
+    m.loadTask.observeField("channels", "onChannels")
+    m.loadTask.observeField("result", "onGroupDone")
+    m.loadTask.control = "RUN"
+end sub
+
+sub onGroupDone(event as object)
+    task = event.getRoSGNode()
+    if m.loadTask = invalid or not task.isSameNode(m.loadTask) then return
+    m.loading = false
+    if m.all.Count() = 0 then m.loaded = true
 end sub
 
 sub onVodReady()
@@ -337,8 +418,11 @@ sub onChannels_Run(event as object)
     ' them again before the groups are built.
     Live_PrefsLoad()
     Live_FavLoad()
+    if Bool_Of(m.lazy, false) then m.catLoaded = Str_Of(m.catWant)
     Live_BuildGroups()
-    m.groupIdx = Groups_Initial()
+    ' In category mode the picked category stays selected; the initial pick is
+    ' only for the full list.
+    if not Bool_Of(m.lazy, false) then m.groupIdx = Groups_Initial()
     Live_ApplyGroup(true)
     Dbg_Log("live groups ready" + Dbg_Mem())
     task.ack = true

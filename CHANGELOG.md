@@ -4,6 +4,11 @@ All notable changes to Nuvio TV for Roku are listed here. This changelog only co
 
 **English** · [Español](CHANGELOG.es.md)
 
+## [0.0.4] - 2026-12-11
+
+### Changed
+- Live TV now loads an Xtream account by category. It reads only the category names first, then the channels of the category you open. A 20,000 channel account no longer has to fit in memory at once. Favorites and Recently watched show the channels of the category that is open.
+
 ## [0.0.3] - 2026-12-11
 
 ### Fixed

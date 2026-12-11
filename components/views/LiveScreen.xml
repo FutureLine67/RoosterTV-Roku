@@ -19,6 +19,7 @@
     <script type="text/brightscript" uri="pkg:/components/RoosterSetup.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterMatch.brs" />
     <script type="text/brightscript" uri="pkg:/components/IptvPrefs.brs" />
+    <script type="text/brightscript" uri="pkg:/components/IptvLists.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/LiveScreen.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/LiveGroups.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/LiveWatch.brs" />
