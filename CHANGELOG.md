@@ -4,6 +4,12 @@ All notable changes to Nuvio TV for Roku are listed here. This changelog only co
 
 **English** · [Español](CHANGELOG.es.md)
 
+## [0.0.2] - 2026-12-11
+
+### Fixed
+- Live TV no longer waits on the account sync every time it opens. The playlists and the saved setup sync at most once every 30 minutes, so the channel load starts at once.
+- The loading label now follows the load: finding the playlists, downloading from the provider, reading channels (with a count), and preparing them. A big playlist no longer looks stuck.
+
 ## [0.0.1] - 2026-12-11
 
 Alpha numbering starts here: updates use 0.0.x until the app leaves alpha.

@@ -354,6 +354,28 @@ sub onChannels_Run(event as object)
     end if
 end sub
 
+' The loading label follows the task, so a 20,000 channel playlist shows work
+' instead of a frozen message.
+sub Live_LoadText(pr as object)
+    stage = Str_Of(pr.stage)
+    i = ToInt(pr.i, 0)
+    n = ToInt(pr.n, 0)
+    if stage = "lists"
+        text = L("Buscando tus listas")
+    else if stage = "fetch"
+        text = L("Descargando canales de tu proveedor")
+    else if stage = "parse"
+        text = L("Leyendo canales")
+        if n > 0 then text = text + " " + i.ToStr() + "/" + n.ToStr()
+    else if stage = "rows"
+        text = L("Preparando canales")
+    else
+        text = L("Cargando canales...")
+    end if
+    m.status.text = text
+    m.status.visible = true
+end sub
+
 sub onEpgDone(event as object)
     m.global.setField("uiAct", "LiveScreen.onEpgDone")
     pt = CreateObject("roTimespan")
@@ -388,6 +410,10 @@ sub onEpgProgress(event as object)
     if pr = invalid then return
     m.epgAt = Live_Now()
     stepName = Str_Of(pr.step)
+    if stepName = "load"
+        Live_LoadText(pr)
+        return
+    end if
     if stepName = "ready"
         m.epgReady = true
         m.guide = {}

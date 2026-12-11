@@ -232,6 +232,7 @@ function Iptv_Xtream(lst as object, out as object, epgs as object) as integer
     pass = Str_Of(lst.pass).EncodeUriComponent()
     api = base + "/player_api.php?username=" + user + "&password=" + pass
     cats = {}
+    Iptv_LoadStep("fetch")
     r = Iptv_Fetch(api + "&action=get_live_categories", 30000)
     j = ParseJson(r.body)
     if type(j) = "roArray"
@@ -247,6 +248,8 @@ function Iptv_Xtream(lst as object, out as object, epgs as object) as integer
     j = ParseJson(r.body)
     r = invalid
     if type(j) <> "roArray" then return -1
+    total = j.Count()
+    Iptv_LoadStep("parse", 0, total)
     lid = Str_Of(lst.id)
     count = 0
     for each s in j
@@ -256,6 +259,7 @@ function Iptv_Xtream(lst as object, out as object, epgs as object) as integer
             if g = invalid or g = "" then g = L("Sin grupo")
             out.Push({ k: lid + ":" + sid, n: Str_Of(s.name), l: Str_Of(s.stream_icon), g: g, e: Str_Of(s.epg_channel_id), t: Str_Of(s.epg_channel_id), s: lid, u: base + "/live/" + Str_Of(lst.user) + "/" + Str_Of(lst.pass) + "/" + sid + ".m3u8" })
             count = count + 1
+            if count mod 1000 = 0 then Iptv_LoadStep("parse", count, total)
             Task_Yield(count, 200)
             if count >= Iptv_MaxChannels() then exit for
         end if
@@ -274,9 +278,12 @@ function Iptv_XtreamAcct(lst as object, out as object, epgs as object) as intege
             if type(c) = "roAssociativeArray" then cats[Str_Any(c.category_id)] = Str_Of(c.category_name)
         end for
     end if
+    Iptv_LoadStep("fetch")
     r = Rs_Catalog(acct, "xtream", "get_live_streams", "")
     j = ParseJson(r.body)
     if type(j) <> "roArray" then return -1
+    total = j.Count()
+    Iptv_LoadStep("parse", 0, total)
     lid = Str_Of(lst.id)
     count = 0
     for each s in j
@@ -286,6 +293,7 @@ function Iptv_XtreamAcct(lst as object, out as object, epgs as object) as intege
             if g = invalid or g = "" then g = L("Sin grupo")
             out.Push({ k: lid + ":" + sid, n: Str_Of(s.name), l: Str_Of(s.stream_icon), g: g, e: Str_Of(s.epg_channel_id), t: Str_Of(s.epg_channel_id), s: lid, u: "rstv:" + acct + ":" + sid + ":live" })
             count = count + 1
+            if count mod 1000 = 0 then Iptv_LoadStep("parse", count, total)
             Task_Yield(count, 200)
             if count >= Iptv_MaxChannels() then exit for
         end if
@@ -299,6 +307,7 @@ end function
 
 function Iptv_Load(force as boolean) as object
     if App_Lite() then Iptv_DropLeftovers()
+    Iptv_LoadStep("lists")
     lists = Iptv_Lists()
     cache = "cachefs:/iptv_channels_" + Iptv_Pid() + ".json"
     base = "cachefs:/iptv_rows_" + Iptv_Pid()
@@ -393,6 +402,7 @@ function Iptv_Load(force as boolean) as object
     if App_Lite() then Dbg_Log("iptv merge" + Dbg_Mem())
     channels = Iptv_Merge(channels)
     if App_Lite() then Dbg_Log("iptv pack " + channels.Count().ToStr() + Dbg_Mem())
+    Iptv_LoadStep("rows")
     pack = Iptv_Pack({ ok: true, errors: errors, channels: channels })
     channels = invalid
     if App_Lite() then Dbg_Log("iptv packed " + Int(Len(pack.rows) / 1024).ToStr() + "KB" + Dbg_Mem())
@@ -696,6 +706,11 @@ sub Iptv_Sweep(fs as object)
             fs.Delete(path)
         end if
     end for
+end sub
+
+' A stage message for the loading label, so a big playlist never looks stuck.
+sub Iptv_LoadStep(stage as string, i = 0 as integer, n = 0 as integer)
+    Iptv_Progress({ step: "load", stage: stage, i: i, n: n })
 end sub
 
 sub Iptv_Progress(info as object)

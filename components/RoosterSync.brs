@@ -11,10 +11,19 @@ sub Rs_StartupSync()
     if m.rsStartupDone then return
     m.rsStartupDone = true
     if not Rs_SignedIn() then return
+    if not Rs_StartupDue() then return
     lists = Rs_SyncPlaylists()
     if Bool_Of(lists.ok, false) and m.livePage <> invalid then Live_SaveLists(Live_Lists())
     Rs_SetupSync()
+    St_Set("rsStartupAt", CreateObject("roDateTime").AsSeconds())
 end sub
+
+' Four account requests at the start of a channel load add a long wait. The
+' playlists and the setup rarely change, so do it at most every 30 minutes.
+function Rs_StartupDue() as boolean
+    at = ToInt(St_Get("rsStartupAt", 0), 0)
+    return Abs(CreateObject("roDateTime").AsSeconds() - at) > 1800
+end function
 
 function Rs_AccountPlaylistAdd(entry as object) as object
     kind = Str_Of(entry["type"])
