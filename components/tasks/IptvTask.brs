@@ -6,6 +6,17 @@ sub execute()
     mode = m.top.mode
     p = m.top.params
     if p = invalid then p = {}
+    if mode = "localStations"
+        path = "https://roostertv-app.nolanslab.cc/api/local-channels?profile=" + p.profile.ToStr()
+        headers = { Authorization: "Bearer " + Str_Of(St_Integrations().nuvioAccess) }
+        if p.zip = ""
+            r = Http_Request("GET", path, headers, invalid, 20000)
+        else
+            r = Http_Request("PUT", path, headers, { zip: p.zip }, 20000)
+        end if
+        m.top.result = { ok: r.code = 200, market: r.json, profile: p.profile }
+        return
+    end if
     if mode = "feedback"
         access = Str_Of(St_Integrations().nuvioAccess)
         if access = ""

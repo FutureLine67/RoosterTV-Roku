@@ -252,7 +252,74 @@ sub Rs_PlayChannel(key as string)
     m.livePage.command = { action: "play", key: key }
 end sub
 
+sub RoosterLocalLoad(zip as string)
+    if m.localTask <> invalid then return
+    m.localTask = CreateObject("roSGNode", "IptvTask")
+    m.localTask.mode = "localStations"
+    m.localTask.params = { zip: zip, profile: Rs_ProfileIndex() }
+    m.localTask.observeField("result", "RoosterLocalReady")
+    m.localTask.control = "RUN"
+end sub
+
+sub RoosterLocalReady()
+    task = m.localTask
+    if task = invalid then return
+    task.unobserveField("result")
+    answer = task.result
+    m.localTask = invalid
+    if answer.profile <> Rs_ProfileIndex() then return
+    market = answer.market
+    if type(market) <> "roAssociativeArray" or not answer.ok
+        Toast_Show("Could not load stations. Check your ZIP and sign-in.")
+        return
+    end if
+    if market.DoesExist("saved") and not Bool_Of(market.saved, true) then Toast_Show("ZIP was not saved. Try again.")
+    m.localZip = Str_Of(market.zip)
+    items = [{ id: "edit", label: "Edit ZIP   " + m.localZip }]
+    m.localStations = []
+    if type(market.stations) = "roArray"
+        for each station in market.stations
+            city = Str_Of(station.location).Split(",")
+            feeds = [station]
+            if type(station.subchannels) = "roArray"
+                for each extra in station.subchannels
+                    if Str_Of(extra.network) <> Str_Of(station.network) then feeds.Push(extra)
+                end for
+            end if
+            for each feed in feeds
+                label = Str_Of(feed.channel) + "  " + Str_Of(feed.network) + " · " + Str_Of(station.callsign)
+                items.Push({ id: "station:" + m.localStations.Count().ToStr(), label: label })
+                m.localStations.Push({ title: label, callsign: Str_Of(station.callsign), network: Str_Of(feed.network), city: Str_Of(city[0]), main: Str_Of(feed.network) = Str_Of(station.network) })
+            end for
+        end for
+    end if
+    Sheet_Open({ title: "Local", subtitle: Str_Of(market.area), items: items }, "roosterLocal", {})
+end sub
+
 function Live_Sheet(handler as string, choice as string, data as dynamic) as boolean
+    if handler = "roosterLocal"
+        if choice = "edit"
+            showKeyboard("liveLocalZip", "Save a five-digit ZIP", Str_Of(m.localZip), {})
+        else if Left(choice, 8) = "station:"
+            item = m.localStations[ToInt(Mid(choice, 9), -1)]
+            items = []
+            if item <> invalid and m.livePage <> invalid
+                matches = m.livePage.callFunc("Live_LocalMatches", item)
+                if type(matches) = "roArray"
+                    for each hit in matches
+                        items.Push({ id: "feed:" + hit.key, label: hit.name, icon: hit.logo })
+                    end for
+                end if
+            end if
+            if items.Count() = 0 then items.Push({ id: "none", label: "No match. Open Live TV to load your local group." })
+            Sheet_Open({ title: "Local feeds", items: items }, "roosterFeed", {})
+        end if
+        return true
+    end if
+    if handler = "roosterFeed"
+        if Left(choice, 5) = "feed:" then Rs_PlayChannel(Mid(choice, 6))
+        return true
+    end if
     if handler = "rstvGame"
         if Left(choice, 3) = "ch:"
             key = Mid(choice, 4)
@@ -589,6 +656,7 @@ function Live_Sections() as object
         if who = "" then who = L("Sesión iniciada")
         sec.rows.Push(Set_Info("rstvWho", L("Sesión"), L("Tus listas y tus equipos se guardan en tu cuenta RoosterTV."), who))
         sec.rows.Push(Set_Row("rstvSync", L("Sincronizar listas de la cuenta"), L("Trae las listas creadas en la web y quita las que borraste allí."), ""))
+        sec.rows.Push(Set_Row("roosterLocal", "Local", "Find nearby stations in your loaded TV channels and edit your ZIP.", ""))
         sec.rows.Push(Set_Row("rstvSports", L("Equipos seguidos"), L("Sigue equipos y ligas. Se guarda en tu cuenta para este perfil."), Rs_SportsTeams().Count().ToStr()))
     else
         sec.rows.Push(Set_Row("rstvSignIn", L("Iniciar sesión en RoosterTV"), L("Escanea el QR o escribe el código en la web de RoosterTV. Tus listas y equipos quedan en la cuenta."), ""))
@@ -727,6 +795,10 @@ function Live_Cycle(list as object, cur as dynamic) as dynamic
 end function
 
 function Live_Row(row as string) as boolean
+    if row = "roosterLocal"
+        RoosterLocalLoad("")
+        return true
+    end if
     if row = "liveFeedbackBug" or row = "liveFeedbackIdea"
         kind = "Bug"
         if row = "liveFeedbackIdea" then kind = "Suggestion"
@@ -862,6 +934,15 @@ function Live_Host(url as string) as string
 end function
 
 function Live_Keyboard(kind as string, text as string, data as dynamic) as boolean
+    if kind = "liveLocalZip"
+        pattern = CreateObject("roRegex", "^[0-9]{5}$", "")
+        if pattern.IsMatch(text.Trim())
+            RoosterLocalLoad(text.Trim())
+        else
+            Toast_Show("Enter a five-digit ZIP.")
+        end if
+        return true
+    end if
     if kind = "liveFeedback"
         if Len(text.Trim()) < 8 or Len(text) > 2000
             Toast_Show("Use 8 to 2000 characters.")

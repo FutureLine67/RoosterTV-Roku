@@ -1780,3 +1780,26 @@ function Live_OptionsData(arg = invalid as dynamic) as object
     return Live_Options()
 end function
 
+
+function Live_LocalMatches(item as object) as object
+    results = []
+    if type(m.keyIndex) <> "roAssociativeArray" then return results
+    splitCall = UCase(item.callsign).Split("-")
+    callsign = Str_Of(splitCall[0])
+    city = UCase(item.city)
+    network = UCase(item.network)
+    words = CreateObject("roRegex", "[^A-Z0-9]+", "")
+    for each key in m.keyIndex
+        c = Live_Rec(m.keyIndex[key])
+        if c <> invalid
+            text = UCase(Live_Name(c) + " " + Str_Of(c.e))
+            terms = " " + words.ReplaceAll(text, " ") + " "
+            exact = Len(callsign) >= 3 and Instr(1, terms, " " + callsign + " ") > 0
+            affiliate = Len(network) > 1 and Instr(1, terms, " " + network + " ") > 0
+            if (item.main and exact) or (affiliate and (exact or (Len(city) > 2 and Instr(1, text, city) > 0)))
+                results.Push({ key: Str_Of(c.k), name: Live_Name(c), logo: Str_Of(c.l) })
+            end if
+        end if
+    end for
+    return results
+end function

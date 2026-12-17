@@ -8,6 +8,7 @@
         <field id="homeItems" type="array" />
         <function name="Live_HomeData" />
         <function name="Live_MatchGame" />
+        <function name="Live_LocalMatches" />
         <function name="Live_OptionsData" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
