@@ -263,7 +263,7 @@ function Srv_Apply(body as dynamic) as object
         St_MoveCatalog(cats, Str_Of(body.key), ToInt(body.delta, 0))
         m.top.catalogs = cats
     else if act = "addProfile"
-        if St_AddProfile(Str_Of(body.name)) = invalid then return Srv_Fail(res, L("Escribe un nombre (máximo 8 perfiles)."))
+        if St_AddProfile(Str_Of(body.name)) = invalid then return Srv_Fail(res, L("Escribe un nombre."))
         res.message = L("Perfil creado.")
         res.what = "profiles"
     else if act = "renameProfile"

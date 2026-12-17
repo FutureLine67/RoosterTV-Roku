@@ -17,8 +17,9 @@ sub build()
     for each p in list
         entries.Push({ id: p.id, name: Str_Glyphs(Str_Of(p.name)), color: p.color, avatar: Str_Of(p.avatar), pin: p.pin = true })
     end for
-    if entries.Count() < 8 then entries.Push({ id: "__add", name: L("Agregar"), color: "3A3A46" })
+    entries.Push({ id: "__add", name: L("Agregar"), color: "3A3A46" })
     n = entries.Count()
+    if n > 6 then n = 6
     size = 220
     gap = 90
     if n * size + (n - 1) * gap > 1760
@@ -29,6 +30,9 @@ sub build()
     k = size / 220
     total = n * size + (n - 1) * gap
     x = Int((1920 - total) / 2)
+    m.startX = x
+    m.stepX = size + gap
+    m.pageSize = n
     for each e in entries
         g = m.row.createChild("Group")
         g.translation = [x, 0]
@@ -95,7 +99,7 @@ sub build()
         name.color = "0xB4B4C0FF"
         if k < 1 then name.font.size = Int(34 * k + 4)
         name.text = e.name
-        m.items.Push({ id: e.id, ring: ring, name: name, color: e.color, circle: circle, initial: initial, pic: pic })
+        m.items.Push({ group: g, id: e.id, ring: ring, name: name, color: e.color, circle: circle, initial: initial, pic: pic })
         x = x + size + gap
     end for
     if m.index >= m.items.Count() then m.index = 0
@@ -116,7 +120,14 @@ sub onPic()
 end sub
 
 sub paint()
+    if m.items.Count() = 0 then return
+    first = m.index - Int(m.pageSize / 2)
+    if first > m.items.Count() - m.pageSize then first = m.items.Count() - m.pageSize
+    if first < 0 then first = 0
     for i = 0 to m.items.Count() - 1
+        inView = i >= first and i < first + m.pageSize
+        m.items[i].group.visible = inView
+        if inView then m.items[i].group.translation = [m.startX + (i - first) * m.stepX, 0]
         focused = i = m.index
         m.items[i].ring.visible = focused
         if focused

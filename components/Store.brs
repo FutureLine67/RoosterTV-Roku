@@ -183,7 +183,6 @@ function St_AddProfile(name as string) as dynamic
     clean = name.Trim()
     if clean = "" then return invalid
     profiles = St_Profiles()
-    if profiles.Count() >= 8 then return invalid
     stamp = CreateObject("roDateTime").AsSeconds()
     pid = "p" + stamp.ToStr() + Rnd(999).ToStr()
     profile = { id: pid, name: Left(clean, 24) }

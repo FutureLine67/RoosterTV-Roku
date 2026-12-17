@@ -514,7 +514,7 @@ sub handleKeyboard(kind as string, text as string, data as object)
     end if
     if kind = "pickerProfile"
         if St_AddProfile(text) = invalid
-            showMessage(L("No se creó"), L("El máximo es de 8 perfiles."))
+            showMessage(L("No se creó"), L("Escribe un nombre."))
         end if
         showProfiles()
     else if kind = "addon"
@@ -528,7 +528,7 @@ sub handleKeyboard(kind as string, text as string, data as object)
         startImport(text)
     else if kind = "newProfile"
         if St_AddProfile(text) = invalid
-            showMessage(L("No se creó"), L("Escribe un nombre. El máximo es de 8 perfiles."))
+            showMessage(L("No se creó"), L("Escribe un nombre."))
         else
             refreshMenu()
             refreshSettings()
