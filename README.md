@@ -72,7 +72,9 @@ Profiles & Sync editor.
 
 </div>
 
-This is an unofficial Roku channel based on [Nuvio](https://github.com/NuvioMedia). It is in **beta**: the current version is **0.1.7**. It lets you browse and play content from Stremio-style addons on any Roku TV or streaming stick.
+This is an unofficial Roku channel based on [Nuvio](https://github.com/NuvioMedia). It is in **beta**: the current version is **0.2.1**. It lets you browse and play content from Stremio-style addons on any Roku TV or streaming stick.
+
+**Nuvio TV is on the [Roku Channel Store](https://channelstore.roku.com/details/ecc53316c7c9f9a329cd5c50a61d9e13:037650bde6a51ccb99e22852d4b0b62e/nuvio-tv).** You can also find it by searching "Nuvio TV" in the Streaming Store on your Roku.
 
 > **This is not an official Nuvio app** and it is not affiliated with or endorsed by the Nuvio team. It does not host, store or distribute any content. Everything you see comes from the addons you install.
 
@@ -235,6 +237,9 @@ Some features haven't been tried yet. If you test any of the **Not tested yet** 
 | Hide spoilers on unwatched episodes | ⚠️ Not tested yet |
 | Shuffle button on series | ✅ Working |
 | Episode ratings in the season list | ✅ Working |
+| 24-hour clock | ⚠️ Not tested yet |
+| Full release date on the movie page | ⚠️ Not tested yet |
+| Roku Channel Store version (what's new notice, opening from Roku search) | ⚠️ Not tested yet |
 
 ### Known limitations
 
@@ -252,7 +257,17 @@ Some features haven't been tried yet. If you test any of the **Not tested yet** 
 
 ## Install
 
-The channel is installed with Roku's Developer Mode (sideloading). You only need to enable it once.
+### From the Roku Channel Store (recommended)
+
+1. On your Roku, go to **Streaming Store** (or **Search**) and search for **Nuvio TV**. You can also open the [Nuvio TV page on the Roku Channel Store](https://channelstore.roku.com/details/ecc53316c7c9f9a329cd5c50a61d9e13:037650bde6a51ccb99e22852d4b0b62e/nuvio-tv) on your phone or computer and add it from there with your Roku account.
+2. Choose **Add app**. Nuvio TV shows up on your Roku home screen.
+3. **Updating.** The store version updates by itself. After each update you'll see a "Nuvio TV was updated" notice with what's new.
+
+The store has the regular edition. The IPTV editions (Live TV with M3U and Xtream) are only available by sideloading.
+
+### Sideloading (Developer Mode)
+
+Use this for the IPTV editions or to try new versions before they reach the store. You only need to enable Developer Mode once.
 
 1. **Download the channel.** Get the latest `.zip` from the [Releases](../../releases) page. Don't unzip it.
    There are three zips: `NuvioTV-Roku-<version>-beta.zip` is the regular channel and `NuvioTV-Roku-<version>-IPTV.zip` is the same channel plus Live TV (M3U and Xtream). `NuvioTV-Roku-<version>-IPTV-Lite.zip` is the IPTV edition for Rokus that freeze or close with very big playlists. Install only one of them.
@@ -339,5 +354,6 @@ Bug reports, problems, ideas and feature requests are all very welcome. Open an 
 - Subtitle, debrid and TorBox improvements by [@BenedettiLucca](https://github.com/BenedettiLucca) ([PR #32](https://github.com/Esmequiinn/NuvioTVSmart-Roku/pull/32)).
 - Discover catalogs fix by [@JoshRob297](https://github.com/JoshRob297) ([PR #33](https://github.com/Esmequiinn/NuvioTVSmart-Roku/pull/33)).
 - Fix for the home loading over and over after picking a profile by [@Tvpstone](https://github.com/Tvpstone) ([PR #42](https://github.com/Esmequiinn/NuvioTVSmart-Roku/pull/42)).
+- 24-hour clock idea by [@mackay508](https://github.com/mackay508) ([PR #43](https://github.com/Esmequiinn/NuvioTVSmart-Roku/pull/43)).
 - Licensed under the [GNU General Public License v3.0](LICENSE).
 - Thanks to everyone who reports bugs and tests new versions.
