@@ -372,7 +372,7 @@ function Srv_Apply(body as dynamic) as object
         integ.nuvioRefresh = ""
         integ.nuvioEmail = ""
         St_SaveIntegrations(integ)
-        res.message = L("Usando el servidor oficial de Nuvio.")
+        res.message = L("Usando el servidor oficial de RoosterTV.")
         res.what = "theme"
     else if act = "nuvioLogin"
         login = Nuvio_EmailLogin(Str_Of(body.email).Trim(), Str_Of(body.password))

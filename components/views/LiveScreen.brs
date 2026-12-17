@@ -1231,8 +1231,20 @@ sub Live_StartUrl(url as string, title as string)
     end if
     content.HttpHeaders = ["User-Agent: VLC/3.0.20 LibVLC/3.0.20"]
     m.video.control = "stop"
+    if m.prebufferTimer <> invalid then m.prebufferTimer.control = "stop"
     m.video.content = content
-    m.video.control = "play"
+    seconds = ToInt(m.prefs.prebuffer, 0)
+    if seconds > 0 and seconds <= 8
+        if m.prebufferTimer = invalid
+            m.prebufferTimer = m.top.createChild("Timer")
+            m.prebufferTimer.observeField("fire", "Live_FinishPrebuffer")
+        end if
+        m.prebufferTimer.duration = seconds
+        m.video.control = "prebuffer"
+        m.prebufferTimer.control = "start"
+    else
+        m.video.control = "play"
+    end if
     m.video.visible = true
     m.previewHint.visible = false
     m.lastPos = -1
@@ -1241,7 +1253,12 @@ sub Live_StartUrl(url as string, title as string)
     m.watchdog.control = "start"
 end sub
 
+sub Live_FinishPrebuffer()
+    if m.video.content <> invalid and m.playingKey <> "" then m.video.control = "play"
+end sub
+
 sub Live_StopVideo()
+    if m.prebufferTimer <> invalid then m.prebufferTimer.control = "stop"
     m.video.control = "stop"
     m.video.content = invalid
     m.playingKey = ""

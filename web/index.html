@@ -69,7 +69,7 @@ li.item:first-child{border-top:0}
 <main>
   <header>
     <div>
-      <div class="brand">NUVIO <span>TV</span></div>
+      <div class="brand">ROOSTER<span>TV</span></div>
       <div class="sub">Configuraci&#243;n del Roku &#183; fork no oficial</div>
     </div>
     <select id="profile" aria-label="Perfil"></select>
@@ -164,7 +164,7 @@ li.item:first-child{border-top:0}
     </div>
     <div class="card">
       <h2>Reproducci&#243;n autom&#225;tica</h2>
-      <p class="hint">Elige solo la fuente al reproducir. El regex se compara con el addon, nombre, t&#237;tulo, descripci&#243;n y URL de cada fuente (igual que Nuvio TV).</p>
+      <p class="hint">Elige solo la fuente al reproducir. El regex se compara con el addon, nombre, t&#237;tulo, descripci&#243;n y URL de cada fuente (igual que RoosterTV).</p>
       <select id="autoplayMode">
         <option value="manual">Manual (elegir fuente)</option>
         <option value="first">Primera fuente</option>
@@ -234,7 +234,7 @@ li.item:first-child{border-top:0}
     </div>
     <div class="card">
       <h2>Servidor propio (opcional)</h2>
-      <p class="hint">El canal usa el servidor oficial de Nuvio. Cambia esto solo si tienes un servidor propio de Nuvio (self-host).</p>
+      <p class="hint">El canal usa el servidor oficial de RoosterTV. Cambia esto solo si tienes un servidor propio de RoosterTV (self-host).</p>
       <input id="nuvioUrl" class="mt" autocomplete="off" placeholder="https://tu-servidor.com">
       <input id="nuvioKey" class="mt" autocomplete="off" placeholder="Publishable key (opcional)">
       <button class="btn mt" id="nuvioServerBtn">Usar este servidor</button>
@@ -414,8 +414,8 @@ function render() {
   $('#captions').checked = !!state.prefs.captions;
   const ig = state.integrations || {};
   ['tmdbKey', 'mdbKey'].forEach(k => { $('#' + k).placeholder = ig[k] ? 'Guardada: ' + ig[k] : $('#' + k).getAttribute('data-ph') || $('#' + k).placeholder; });
-  const server = ig.nuvioOfficial ? 'servidor oficial de Nuvio' : 'servidor ' + hostOf(ig.nuvioUrl || '');
-  $('#nuvioStatus').textContent = ig.nuvioLogged ? 'Sesi\u00f3n iniciada' + (ig.nuvioEmail ? ' como ' + ig.nuvioEmail : '') + ' en el ' + server + '.' : 'Inicia sesi\u00f3n con tu cuenta de Nuvio (' + server + ').';
+  const server = ig.nuvioOfficial ? 'servidor oficial de RoosterTV' : 'servidor ' + hostOf(ig.nuvioUrl || '');
+  $('#nuvioStatus').textContent = ig.nuvioLogged ? 'Sesi\u00f3n iniciada' + (ig.nuvioEmail ? ' como ' + ig.nuvioEmail : '') + ' en el ' + server + '.' : 'Inicia sesi\u00f3n con tu cuenta de RoosterTV (' + server + ').';
   $('#nuvioLogoutBtn').style.display = ig.nuvioLogged ? '' : 'none';
   $('#nuvioLoginBtn').style.display = ig.nuvioLogged ? 'none' : '';
   $('#nuvioEmail').style.display = ig.nuvioLogged ? 'none' : '';
@@ -426,7 +426,7 @@ function render() {
   if (document.activeElement !== $('#autoplayRegex')) $('#autoplayRegex').value = pr.autoplayRegex || '';
   if (document.activeElement !== $('#customPoster')) $('#customPoster').value = pr.customPoster || '';
   $('#regexPreset').innerHTML = '<option value="">Preajustes de regex...</option>' + (state.presets || []).map(p => `<option value="${esc(p.p)}"${p.p === pr.autoplayRegex ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-  $('#badgeInfo').textContent = pr.badges ? pr.badges + ' badges activos en este perfil.' : 'Importa una URL de badges estilo Fusion (JSON). Si tienes badges en tu cuenta de Nuvio se traen solos al sincronizar.';
+  $('#badgeInfo').textContent = pr.badges ? pr.badges + ' badges activos en este perfil.' : 'Importa una URL de badges estilo Fusion (JSON). Si tienes badges en tu cuenta de RoosterTV se traen solos al sincronizar.';
   $('#historyInfo').textContent = state.history ? state.history + (state.history === 1 ? ' t\u00edtulo en curso' : ' t\u00edtulos en curso') : 'Sin t\u00edtulos en curso';
 }
 

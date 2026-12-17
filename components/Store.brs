@@ -868,7 +868,8 @@ function St_IntegBuild(pid as string) as object
     for each k in defaults
         if not s.DoesExist(k) then s[k] = defaults[k]
     end for
-    if Str_Of(s["nuvioUrl"]) = "" then s["nuvioUrl"] = defaults.nuvioUrl
+    s.nuvioUrl = Config_NuvioServer()
+    s.nuvioKey = Config_NuvioKey()
     ps = St_Get("integ_" + pid, invalid)
     if type(ps) <> "roAssociativeArray" then ps = {}
     ps = St_CaseFix(ps, defaults, false)

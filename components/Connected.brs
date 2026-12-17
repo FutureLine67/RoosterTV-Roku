@@ -10,7 +10,7 @@ function Conn_Sections(integ as object) as object
         if p.id = "torbox" then desc = L("Vincula tu cuenta de TorBox en el navegador con un código QR, o escribe tu clave de API.")
         if p.id = "premiumize" then desc = L("Escribe tu clave de API de premiumize.me (Cuenta → Clave de API).")
         if p.id = "realdebrid" then desc = L("Escribe tu clave de API de Real-Debrid (real-debrid.com/apitoken). Por ahora solo se usa para la biblioteca en la nube.")
-        if Str_Of(integ[p.id + "From"]) = "account" and key <> "" then desc = desc + chr(10) + L("Viene de tu cuenta de Nuvio.")
+        if Str_Of(integ[p.id + "From"]) = "account" and key <> "" then desc = desc + chr(10) + L("Viene de tu cuenta de RoosterTV.")
         debrid.rows.Push(Set_Row("deb:" + p.id, p.name, desc, value))
     end for
     debrid.rows.Push(Set_Header(L("Enlaces")))

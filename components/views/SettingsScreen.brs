@@ -229,9 +229,9 @@ sub drawRow(r as object, index as integer, y as integer, h as integer)
     if kind = "logo"
         logo = g.createChild("Poster")
         logo.uri = "pkg:/images/wordmark.png"
-        logo.width = 315
+        logo.width = 400
         logo.height = 100
-        logo.translation = [Int((width - 315) / 2), 20]
+        logo.translation = [Int((width - 300) / 2), 20]
         t = g.createChild("Label")
         t.translation = [0, 134]
         t.width = width

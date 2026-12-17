@@ -69,7 +69,7 @@ li.item:first-child{border-top:0}
 <main>
   <header>
     <div>
-      <div class="brand">NUVIO <span>TV</span></div>
+      <div class="brand">ROOSTER<span>TV</span></div>
       <div class="sub">Configura&#231;&#227;o do Roku &#183; fork n&#227;o oficial</div>
     </div>
     <select id="profile" aria-label="Perfil"></select>
@@ -164,7 +164,7 @@ li.item:first-child{border-top:0}
     </div>
     <div class="card">
       <h2>Reprodu&#231;&#227;o autom&#225;tica</h2>
-      <p class="hint">Escolhe a fonte sozinho quando voc&#234; d&#225; play. O regex &#233; comparado com o addon, nome, t&#237;tulo, descri&#231;&#227;o e URL de cada fonte (igual ao Nuvio TV).</p>
+      <p class="hint">Escolhe a fonte sozinho quando voc&#234; d&#225; play. O regex &#233; comparado com o addon, nome, t&#237;tulo, descri&#231;&#227;o e URL de cada fonte (igual ao RoosterTV).</p>
       <select id="autoplayMode">
         <option value="manual">Manual (escolher fonte)</option>
         <option value="first">Primeira fonte</option>
@@ -222,7 +222,7 @@ li.item:first-child{border-top:0}
 
   <section id="account">
     <div class="card">
-      <h2>Conta do Nuvio</h2>
+      <h2>Conta do RoosterTV</h2>
       <p class="hint" id="nuvioStatus"></p>
       <div id="nuvioLoginBox" class="mt">
         <input id="nuvioEmail" class="mt" type="email" autocomplete="username" placeholder="E-mail">
@@ -234,7 +234,7 @@ li.item:first-child{border-top:0}
     </div>
     <div class="card">
       <h2>Servidor pr&#243;prio (opcional)</h2>
-      <p class="hint">O canal usa o servidor oficial do Nuvio. S&#243; mude isto se voc&#234; tiver um servidor pr&#243;prio do Nuvio (self-host).</p>
+      <p class="hint">O canal usa o servidor oficial do RoosterTV. S&#243; mude isto se voc&#234; tiver um servidor pr&#243;prio do RoosterTV (self-host).</p>
       <input id="nuvioUrl" class="mt" autocomplete="off" placeholder="https://seu-servidor.com">
       <input id="nuvioKey" class="mt" autocomplete="off" placeholder="Publishable key (opcional)">
       <button class="btn mt" id="nuvioServerBtn">Usar este servidor</button>
@@ -256,7 +256,7 @@ li.item:first-child{border-top:0}
     </div>
   </section>
 
-  <div class="foot">Nuvio TV para Roku &#183; Fork n&#227;o oficial do Nuvio<br><span id="ver"></span></div>
+  <div class="foot">RoosterTV para Roku &#183; Fork n&#227;o oficial do Nuvio<br><span id="ver"></span></div>
 </main>
 <div id="toast"></div>
 <script>
@@ -414,8 +414,8 @@ function render() {
   $('#captions').checked = !!state.prefs.captions;
   const ig = state.integrations || {};
   ['tmdbKey', 'mdbKey'].forEach(k => { $('#' + k).placeholder = ig[k] ? 'Guardada: ' + ig[k] : $('#' + k).getAttribute('data-ph') || $('#' + k).placeholder; });
-  const server = ig.nuvioOfficial ? 'o servidor oficial do Nuvio' : 'o servidor ' + hostOf(ig.nuvioUrl || '');
-  $('#nuvioStatus').textContent = ig.nuvioLogged ? 'Sess\u00e3o iniciada' + (ig.nuvioEmail ? ' como ' + ig.nuvioEmail : '') + ' em ' + server + '.' : 'Entre com sua conta do Nuvio (' + server + ').';
+  const server = ig.nuvioOfficial ? 'o servidor oficial do RoosterTV' : 'o servidor ' + hostOf(ig.nuvioUrl || '');
+  $('#nuvioStatus').textContent = ig.nuvioLogged ? 'Sess\u00e3o iniciada' + (ig.nuvioEmail ? ' como ' + ig.nuvioEmail : '') + ' em ' + server + '.' : 'Entre com sua conta do RoosterTV (' + server + ').';
   $('#nuvioLogoutBtn').style.display = ig.nuvioLogged ? '' : 'none';
   $('#nuvioLoginBtn').style.display = ig.nuvioLogged ? 'none' : '';
   $('#nuvioEmail').style.display = ig.nuvioLogged ? 'none' : '';
@@ -426,7 +426,7 @@ function render() {
   if (document.activeElement !== $('#autoplayRegex')) $('#autoplayRegex').value = pr.autoplayRegex || '';
   if (document.activeElement !== $('#customPoster')) $('#customPoster').value = pr.customPoster || '';
   $('#regexPreset').innerHTML = '<option value="">Predefini\u00e7\u00f5es de regex...</option>' + (state.presets || []).map(p => `<option value="${esc(p.p)}"${p.p === pr.autoplayRegex ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-  $('#badgeInfo').textContent = pr.badges ? pr.badges + ' badges ativos neste perfil.' : 'Importe uma URL de badges estilo Fusion (JSON). Os badges salvos na sua conta do Nuvio chegam sozinhos ao sincronizar.';
+  $('#badgeInfo').textContent = pr.badges ? pr.badges + ' badges ativos neste perfil.' : 'Importe uma URL de badges estilo Fusion (JSON). Os badges salvos na sua conta do RoosterTV chegam sozinhos ao sincronizar.';
   $('#historyInfo').textContent = state.history ? state.history + (state.history === 1 ? ' t\u00edtulo em andamento' : ' t\u00edtulos em andamento') : 'Nenhum t\u00edtulo em andamento';
 }
 

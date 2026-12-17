@@ -514,7 +514,7 @@ end sub
 
 sub PartyJoin_Open()
     if St_Integrations().nuvioAccess = ""
-        showMessage("Watch Party", L("Inicia sesión en tu cuenta de Nuvio para usar las Watch Parties."))
+        showMessage("Watch Party", L("Inicia sesión en tu cuenta de RoosterTV para usar las Watch Parties."))
         return
     end if
     profile = St_ActiveProfile()

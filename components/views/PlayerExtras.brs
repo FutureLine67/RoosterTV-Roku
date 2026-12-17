@@ -797,7 +797,7 @@ end sub
 sub Ex_SetSubPreview(on as boolean)
     m.subPreviewOn = on
     if on
-        m.subPreviewText = L("Subtítulos de ejemplo · Nuvio TV")
+        m.subPreviewText = L("Subtítulos de ejemplo · RoosterTV")
     else
         m.subPreviewText = ""
     end if

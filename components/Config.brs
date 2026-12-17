@@ -2,11 +2,10 @@
 '
 ' The channel is the RoosterTV build of the Nuvio Roku client: it signs in to a
 ' RoosterTV account, keeps playlists and sports follows in that account, and
-' reads its catalog through the RoosterTV backend. Override any value with the
-' same key in the channel manifest if a build must point somewhere else.
+' reads its catalog through the RoosterTV backend.
 
 function Config_NuvioServer() as string
-    return "https://uqdjzfhirvhkyohhgyqf.supabase.co"
+    return "https://roostertv-api.nolanslab.cc"
 end function
 
 function Config_NuvioWeb() as string

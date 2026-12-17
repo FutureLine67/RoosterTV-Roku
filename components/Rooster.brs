@@ -87,7 +87,7 @@ end function
 
 function Rs_SetupGet() as object
     if not Rs_SignedIn() then return { ok: false, code: 401, error: "Sign in to your RoosterTV account." }
-    r = Rs_Call("GET", "/functions/v1/livetv-cloud/setup", invalid)
+    r = Rs_Call("GET", "/functions/v1/livetv-cloud/v1/setup", invalid)
     if r.code = 404 then return { ok: true, revision: 0, data: {} }
     data = Rs_Json(r)
     if r.code < 200 or r.code >= 300 or type(data) <> "roAssociativeArray" then
@@ -99,7 +99,7 @@ function Rs_SetupGet() as object
 end function
 
 function Rs_SetupPut(data as object, base as integer) as object
-    r = Rs_Call("PUT", "/functions/v1/livetv-cloud/setup", { data: data, baseRevision: base, device: "roku", deviceId: Rs_DeviceId() })
+    r = Rs_Call("PUT", "/functions/v1/livetv-cloud/v1/setup", { data: data, baseRevision: base, device: "roku", deviceId: Rs_DeviceId() })
     v = Rs_Json(r)
     if r.code >= 200 and r.code < 300 and type(v) = "roAssociativeArray" then
         return { ok: true, code: r.code, revision: ToInt(v.revision, base) }
@@ -126,7 +126,7 @@ end function
 ' ------------------------------------------------------------------ Playlists
 
 function Rs_PlaylistList() as object
-    r = Rs_Call("GET", "/functions/v1/livetv-cloud/playlists", invalid)
+    r = Rs_Call("GET", "/functions/v1/livetv-cloud/v1/playlists", invalid)
     v = Rs_Json(r)
     if r.code < 200 or r.code >= 300 or type(v) <> "roAssociativeArray" then
         return { ok: false, code: r.code, error: Rs_Error(r, "The account playlists could not load."), playlists: [] }
@@ -145,7 +145,7 @@ function Rs_PlaylistCreate(name as string, kind as string, url as string, server
     else
         body.url = url
     end if
-    r = Rs_Call("POST", "/functions/v1/livetv-cloud/playlists", body)
+    r = Rs_Call("POST", "/functions/v1/livetv-cloud/v1/playlists", body)
     v = Rs_Json(r)
     if r.code >= 200 and r.code < 300 and type(v) = "roAssociativeArray" then
         return { ok: true, revision: ToInt(v.revision, 0), playlist: v.playlist }
@@ -155,14 +155,14 @@ end function
 
 function Rs_PlaylistRemove(acct as string) as boolean
     if acct = "" then return false
-    r = Rs_Call("DELETE", "/functions/v1/livetv-cloud/playlists?id=" + acct.EncodeUriComponent(), invalid)
+    r = Rs_Call("DELETE", "/functions/v1/livetv-cloud/v1/playlists?id=" + acct.EncodeUriComponent(), invalid)
     return r.code >= 200 and r.code < 300
 end function
 
 ' Provider reads for an account playlist. The provider login stays in the
 ' backend, so the Roku only receives channel data and playback URLs.
 function Rs_Catalog(acct as string, kind as string, action as string, params as string) as object
-    path = "/functions/v1/livetv-cloud/catalog?playlistId=" + acct.EncodeUriComponent() + "&kind=" + kind
+    path = "/functions/v1/livetv-cloud/v1/catalog?playlistId=" + acct.EncodeUriComponent() + "&kind=" + kind
     if action <> "" then path = path + "&action=" + action.EncodeUriComponent()
     if params <> "" then path = path + "&" + params
     r = Rs_Call("GET", path, invalid)
@@ -172,13 +172,14 @@ end function
 
 function Rs_StreamUrl(acct as string, kind as string, sid as string, ext as string) as string
     if acct = "" or sid = "" then return ""
-    path = "/functions/v1/livetv-cloud/stream-ticket?playlistId=" + acct.EncodeUriComponent() + "&kind=" + kind + "&id=" + sid.EncodeUriComponent() + "&ext=" + ext
+    path = "/functions/v1/livetv-cloud/v1/stream-ticket?playlistId=" + acct.EncodeUriComponent() + "&kind=" + kind + "&id=" + sid.EncodeUriComponent() + "&ext=" + ext
     r = Rs_Call("GET", path, invalid)
     v = Rs_Json(r)
     ticket = ""
     if type(v) = "roAssociativeArray" then ticket = Str_Of(v.ticket)
     if ticket = "" then return ""
-    return Rs_Base() + "/functions/v1/livetv-cloud/stream?ticket=" + ticket.EncodeUriComponent()
+    if kind <> "live" then return Rs_Base() + "/functions/v1/livetv-cloud/v1/stream?ticket=" + ticket.EncodeUriComponent()
+    return Rs_Base() + "/api/livetv/hls?ticket=" + ticket.EncodeUriComponent()
 end function
 
 ' --------------------------------------------------------------------- Sports

@@ -90,7 +90,7 @@ function Plex_Connect(token as string) as object
             end if
         end if
     end for
-    if servers = 0 then return { ok: false, error: L("Tu cuenta de Plex no tiene ningún servidor. Nuvio se conecta a un Plex Media Server con tu propia biblioteca.") }
+    if servers = 0 then return { ok: false, error: L("Tu cuenta de Plex no tiene ningún servidor. RoosterTV se conecta a un Plex Media Server con tu propia biblioteca.") }
     if added = 0 then return { ok: false, error: L("No encontramos un servidor de Plex que responda desde esta red.") }
     return { ok: true }
 end function

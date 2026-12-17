@@ -212,7 +212,7 @@ sub renderStart(st as object)
     if st.signedIn = true
         y = addButton("start", L("Iniciar Watch Party"), Int((m.width - 460) / 2), y, 460, true) + 40
     else
-        note = L("Inicia sesión en tu cuenta de Nuvio para usar las Watch Parties.")
+        note = L("Inicia sesión en tu cuenta de RoosterTV para usar las Watch Parties.")
         addLabel(note, 40, y, m.width - 80, 28, "0xE0839CFF", false, true)
         y = y + 40 * lineCount(note, m.width - 80, 28) + 30
     end if
@@ -339,7 +339,7 @@ sub renderInvite(st as object)
     addLabel(L("Escanea con un celular para unirte"), 0, y, m.width, 28, "0xB3B3B3FF", false, true)
     y = y + 56
     y = codeSlots(Pp_Str(st.code), y, 100, 68) + 30
-    share = L("O comparte el código. Tus amigos pueden ingresarlo en Watch Party en cualquier app de Nuvio.")
+    share = L("O comparte el código. Tus amigos pueden ingresarlo en Watch Party en cualquier app de RoosterTV.")
     addLabel(share, 40, y, m.width - 80, 24, "0x9E9E9EFF", false, true)
 end sub
 

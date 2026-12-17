@@ -216,6 +216,46 @@ sub init()
     m.uiWatch.observeField("fire", "onUiWatch")
     m.uiWatch.control = "start"
     Log_Start()
+    startOpening()
+end sub
+
+sub startOpening()
+    ' Keep the main player and its history observers out of the intro.
+    m.opening = m.top.createChild("Video")
+    m.opening.width = 1920
+    m.opening.height = 1080
+    m.opening.enableUI = false
+    m.opening.enableTrickPlay = false
+    m.opening.enableCaptions = false
+    item = CreateObject("roSGNode", "ContentNode")
+    item.url = "pkg:/assets/rooster-tv-opening.mp4"
+    item.streamFormat = "mp4"
+    m.opening.content = item
+    m.opening.observeField("state", "onOpeningState")
+    m.openingTimer = m.top.createChild("Timer")
+    m.openingTimer.duration = 6
+    m.openingTimer.observeField("fire", "stopOpening")
+    m.openingTimer.control = "start"
+    m.opening.control = "play"
+end sub
+
+sub onOpeningState()
+    if m.opening = invalid then return
+    state = m.opening.state
+    if state = "finished" or state = "error" then stopOpening()
+end sub
+
+sub stopOpening()
+    if m.opening = invalid then return
+    m.openingTimer.control = "stop"
+    m.openingTimer.unobserveField("fire")
+    m.top.removeChild(m.openingTimer)
+    m.openingTimer = invalid
+    m.opening.unobserveField("state")
+    m.opening.control = "stop"
+    m.opening.visible = false
+    m.top.removeChild(m.opening)
+    m.opening = invalid
 end sub
 
 sub Log_Start()
@@ -1337,6 +1377,7 @@ sub cancelBusy()
 end sub
 
 sub onExternalInput()
+    stopOpening()
     m.lastAct = "onExternalInput"
     info = m.top.externalInput
     if info = invalid then return
@@ -1375,7 +1416,7 @@ sub onServerChanged()
             Auth_Approved()
             return
         end if
-        Toast_Show(L("Sesión iniciada. Sincronizando con Nuvio..."))
+        Toast_Show(L("Sesión iniciada. Sincronizando con RoosterTV..."))
         m.syncToast = true
         startQuietSync(true)
         return
@@ -1467,6 +1508,10 @@ sub onImportDone(event as object)
 end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
+    if press and m.opening <> invalid
+        stopOpening()
+        return true
+    end if
     if press then m.lastAct = "key " + key + " " + Str_Of(m.page) + "/" + Str_Of(m.area)
     Ambient_Poke()
     if m.ambient.active

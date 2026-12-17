@@ -679,6 +679,9 @@ function Live_Sections() as object
     sec.rows.Push(Set_Toggle("liveSet:backup", L("Cambiar a otra opción si falla"), L("Si el canal tiene varias opciones y una no funciona, pasa sola a la siguiente."), Bool_Of(pr.backup, true)))
     sec.rows.Push(Set_Toggle("liveSet:rememberTracks", L("Recordar audio y subtítulos de cada canal"), "", Bool_Of(pr.rememberTracks, true)))
     sec.rows.Push(Set_Toggle("liveSet:reverseZap", L("Invertir Arriba y Abajo"), L("Arriba baja de canal y Abajo sube."), Bool_Of(pr.reverseZap, false)))
+    sec.rows.Push(Set_Row("liveFeedbackBug", "Suggestions & Bugs", "Report a bug privately. Leave out passwords and links.", "Bug"))
+    sec.rows.Push(Set_Row("liveFeedbackIdea", "Suggestions & Bugs", "Suggest an improvement. Reports go to private GitHub issues hourly.", "Suggestion"))
+    sec.rows.Push(Set_Row("liveSet:prebuffer", "Live TV prebuffer", "Give a new channel time to load before playback.", ToInt(pr.prebuffer, 0).ToStr() + " s"))
     sec.rows.Push(Set_Row("liveSet:barSecs", L("Tiempo de la barra del canal"), L("Cuánto se queda la información al cambiar de canal."), ToInt(pr.barSecs, 6).ToStr() + " s"))
     sec.rows.Push(Set_Header(L("Actualización y hora")))
     sec.rows.Push(Set_Row("liveSet:listHours", L("Actualizar las listas cada"), "", ToInt(pr.listHours, 12).ToStr() + " h"))
@@ -724,11 +727,19 @@ function Live_Cycle(list as object, cur as dynamic) as dynamic
 end function
 
 function Live_Row(row as string) as boolean
+    if row = "liveFeedbackBug" or row = "liveFeedbackIdea"
+        kind = "Bug"
+        if row = "liveFeedbackIdea" then kind = "Suggestion"
+        showKeyboard("liveFeedback", kind + " (private, 8–2000 characters)", "", { reportType: kind })
+        return true
+    end if
     if Left(row, 8) = "liveSet:"
         name = Mid(row, 9)
         pr = Iptv_Prefs()
         if name = "size"
             Iptv_SetPref(name, Live_Cycle(["compact", "normal", "large"], pr.size))
+        else if name = "prebuffer"
+            Iptv_SetPref(name, Live_Cycle([0, 1, 2, 4, 8], ToInt(pr.prebuffer, 0)))
         else if name = "barSecs"
             Iptv_SetPref(name, Live_Cycle([3, 6, 10, 15], ToInt(pr.barSecs, 6)))
         else if name = "listHours"
@@ -851,6 +862,19 @@ function Live_Host(url as string) as string
 end function
 
 function Live_Keyboard(kind as string, text as string, data as dynamic) as boolean
+    if kind = "liveFeedback"
+        if Len(text.Trim()) < 8 or Len(text) > 2000
+            Toast_Show("Use 8 to 2000 characters.")
+            return true
+        end if
+        if m.feedbackTask <> invalid then return true
+        m.feedbackTask = CreateObject("roSGNode", "IptvTask")
+        m.feedbackTask.mode = "feedback"
+        m.feedbackTask.params = { kind: data.reportType, message: text.Trim(), platform: "Roku" }
+        m.feedbackTask.observeField("result", "onFeedbackComplete")
+        m.feedbackTask.control = "RUN"
+        return true
+    end if
     if kind = "liveRename"
         m.livePage.command = { action: "rename", key: Str_Of(data.key), name: text }
         Live_FocusBack()
@@ -1192,3 +1216,15 @@ function Live_HomeSheet(item as object) as boolean
     return true
 end function
 
+
+sub onFeedbackComplete()
+    task = m.feedbackTask
+    if task = invalid then return
+    task.unobserveField("result")
+    m.feedbackTask = invalid
+    if task.result.ok
+        Toast_Show("Queued for hourly delivery.")
+    else
+        Toast_Show("Could not send. Check your sign-in and message.")
+    end if
+end sub

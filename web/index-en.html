@@ -69,7 +69,7 @@ li.item:first-child{border-top:0}
 <main>
   <header>
     <div>
-      <div class="brand">NUVIO <span>TV</span></div>
+      <div class="brand">ROOSTER<span>TV</span></div>
       <div class="sub">Roku setup &#183; unofficial fork</div>
     </div>
     <select id="profile" aria-label="Profile"></select>
@@ -164,7 +164,7 @@ li.item:first-child{border-top:0}
     </div>
     <div class="card">
       <h2>Auto-play</h2>
-      <p class="hint">Picks the source by itself when you play. The regex is matched against each source's addon, name, title, description and URL (same as Nuvio TV).</p>
+      <p class="hint">Picks the source by itself when you play. The regex is matched against each source's addon, name, title, description and URL (same as RoosterTV).</p>
       <select id="autoplayMode">
         <option value="manual">Manual (choose source)</option>
         <option value="first">First source</option>
@@ -222,7 +222,7 @@ li.item:first-child{border-top:0}
 
   <section id="account">
     <div class="card">
-      <h2>Nuvio account</h2>
+      <h2>RoosterTV account</h2>
       <p class="hint" id="nuvioStatus"></p>
       <div id="nuvioLoginBox" class="mt">
         <input id="nuvioEmail" class="mt" type="email" autocomplete="username" placeholder="Email">
@@ -234,7 +234,7 @@ li.item:first-child{border-top:0}
     </div>
     <div class="card">
       <h2>Your own server (optional)</h2>
-      <p class="hint">The channel uses the official Nuvio server. Only change this if you run your own Nuvio server (self-host).</p>
+      <p class="hint">The channel uses the official RoosterTV server. Only change this if you run your own RoosterTV server (self-host).</p>
       <input id="nuvioUrl" class="mt" autocomplete="off" placeholder="https://your-server.com">
       <input id="nuvioKey" class="mt" autocomplete="off" placeholder="Publishable key (optional)">
       <button class="btn mt" id="nuvioServerBtn">Use this server</button>
@@ -256,7 +256,7 @@ li.item:first-child{border-top:0}
     </div>
   </section>
 
-  <div class="foot">Nuvio TV for Roku &#183; Unofficial Nuvio fork<br><span id="ver"></span></div>
+  <div class="foot">RoosterTV for Roku &#183; Unofficial Nuvio fork<br><span id="ver"></span></div>
 </main>
 <div id="toast"></div>
 <script>
@@ -414,8 +414,8 @@ function render() {
   $('#captions').checked = !!state.prefs.captions;
   const ig = state.integrations || {};
   ['tmdbKey', 'mdbKey'].forEach(k => { $('#' + k).placeholder = ig[k] ? 'Guardada: ' + ig[k] : $('#' + k).getAttribute('data-ph') || $('#' + k).placeholder; });
-  const server = ig.nuvioOfficial ? 'the official Nuvio server' : 'server ' + hostOf(ig.nuvioUrl || '');
-  $('#nuvioStatus').textContent = ig.nuvioLogged ? 'Signed in' + (ig.nuvioEmail ? ' as ' + ig.nuvioEmail : '') + ' on ' + server + '.' : 'Sign in with your Nuvio account (' + server + ').';
+  const server = ig.nuvioOfficial ? 'the official RoosterTV server' : 'server ' + hostOf(ig.nuvioUrl || '');
+  $('#nuvioStatus').textContent = ig.nuvioLogged ? 'Signed in' + (ig.nuvioEmail ? ' as ' + ig.nuvioEmail : '') + ' on ' + server + '.' : 'Sign in with your RoosterTV account (' + server + ').';
   $('#nuvioLogoutBtn').style.display = ig.nuvioLogged ? '' : 'none';
   $('#nuvioLoginBtn').style.display = ig.nuvioLogged ? 'none' : '';
   $('#nuvioEmail').style.display = ig.nuvioLogged ? 'none' : '';
@@ -426,7 +426,7 @@ function render() {
   if (document.activeElement !== $('#autoplayRegex')) $('#autoplayRegex').value = pr.autoplayRegex || '';
   if (document.activeElement !== $('#customPoster')) $('#customPoster').value = pr.customPoster || '';
   $('#regexPreset').innerHTML = '<option value="">Regex presets...</option>' + (state.presets || []).map(p => `<option value="${esc(p.p)}"${p.p === pr.autoplayRegex ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
-  $('#badgeInfo').textContent = pr.badges ? pr.badges + ' badges active on this profile.' : 'Import a Fusion-style badge URL (JSON). Badges saved in your Nuvio account come in by themselves when you sync.';
+  $('#badgeInfo').textContent = pr.badges ? pr.badges + ' badges active on this profile.' : 'Import a Fusion-style badge URL (JSON). Badges saved in your RoosterTV account come in by themselves when you sync.';
   $('#historyInfo').textContent = state.history ? state.history + (state.history === 1 ? ' title in progress' : ' titles in progress') : 'No titles in progress';
 }
 

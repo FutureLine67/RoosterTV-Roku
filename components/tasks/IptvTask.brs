@@ -6,6 +6,16 @@ sub execute()
     mode = m.top.mode
     p = m.top.params
     if p = invalid then p = {}
+    if mode = "feedback"
+        access = Str_Of(St_Integrations().nuvioAccess)
+        if access = ""
+            m.top.result = { ok: false }
+            return
+        end if
+        answer = Http_Request("POST", "https://roostertv.nolanslab.cc/api/feedback", { Authorization: "Bearer " + access, "Content-Type": "application/json" }, p, 15000)
+        m.top.result = { ok: answer.code = 202 }
+        return
+    end if
     if mode = "load"
         m.iptvGen = ToInt(p.gen, 0)
         force = Bool_Of(p.force, false)

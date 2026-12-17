@@ -89,7 +89,7 @@ sub Auth_Approved()
         showProfiles()
         m.syncToast = true
         startQuietSync(true)
-        Toast_Show(L("Sesión iniciada. Sincronizando con Nuvio..."))
+        Toast_Show(L("Sesión iniciada. Sincronizando con RoosterTV..."))
     else
         focusCurrent()
         startNuvioSync()

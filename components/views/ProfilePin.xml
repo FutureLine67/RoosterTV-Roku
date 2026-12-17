@@ -17,6 +17,6 @@
         <Group id="boxes" translation="[0,310]" />
         <Label id="support" translation="[260,480]" width="1400" horizAlign="center" font="font:SmallSystemFont" color="0xA9A9B8FF" />
         <Group id="keys" translation="[0,560]" />
-        <Label id="forgot" translation="[260,990]" width="1400" horizAlign="center" font="font:SmallestSystemFont" color="0x7C7C88FF" text="¿Olvidaste el PIN? Restablécelo desde tu cuenta en la web de Nuvio." />
+        <Label id="forgot" translation="[260,990]" width="1400" horizAlign="center" font="font:SmallestSystemFont" color="0x7C7C88FF" text="¿Olvidaste el PIN? Restablécelo desde tu cuenta en la web de RoosterTV." />
     </children>
 </component>

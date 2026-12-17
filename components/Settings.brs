@@ -286,7 +286,7 @@ function Settings_Model() as object
             end if
         end for
     else
-        content.rows.Push(Set_Info("noCollections", L("Sin colecciones"), L("Las colecciones se traen de tu cuenta de Nuvio al sincronizar."), ""))
+        content.rows.Push(Set_Info("noCollections", L("Sin colecciones"), L("Las colecciones se traen de tu cuenta de RoosterTV al sincronizar."), ""))
     end if
 
     integration = { id: "integration", label: L("Integraciones"), subtitle: L("Administrar integraciones disponibles"), rows: [] }
@@ -395,7 +395,7 @@ function Settings_Model() as object
     allowed = Set_Pref(prefs, defaults, "autoplayAddons")
     allowedText = L("Todos")
     if type(allowed) = "roArray" and allowed.Count() > 0 then allowedText = Set_Short(allowed.Join(", "), 26)
-    sources.rows.Push(Set_Info("autoplayAddons", L("Addons permitidos"), L("Se toma de tu cuenta de Nuvio."), allowedText))
+    sources.rows.Push(Set_Info("autoplayAddons", L("Addons permitidos"), L("Se toma de tu cuenta de RoosterTV."), allowedText))
     sources.rows.Push(Set_Toggle("reuseLink", L("Reusar último enlace"), L("Reproduce directo el último enlace que funcionó para ese título."), Bool_Of(Set_Pref(prefs, defaults, "reuseLink"), false)))
     sources.rows.Push(Set_Row("reuseHours", L("Guardar el enlace por"), "", Set_Hours(ToInt(Set_Pref(prefs, defaults, "reuseHours"), 24))))
     sources.rows.Push(Set_Toggle("bingeNext", L("Misma fuente en el siguiente episodio"), L("Prefiere el mismo addon y calidad que el episodio anterior."), Bool_Of(Set_Pref(prefs, defaults, "bingeNext"), true)))
@@ -412,7 +412,7 @@ function Settings_Model() as object
     if Set_Pref(prefs, defaults, "badgePlace") = "top" then place = L("Arriba")
     sources.rows.Push(Set_Row("badgePlace", L("Posición de los badges"), "", place))
     rulesCount = St_Badges(St_ActiveProfile().id).Count()
-    fusionDesc = L("No tienes reglas importadas. Se traen de tu cuenta de Nuvio o desde el celular.")
+    fusionDesc = L("No tienes reglas importadas. Se traen de tu cuenta de RoosterTV o desde el celular.")
     if rulesCount > 0 then fusionDesc = rulesCount.ToStr() + L(" reglas importadas.")
     sources.rows.Push(Set_Toggle("fusionBadges", L("Badges Fusion"), fusionDesc, Bool_Of(Set_Pref(prefs, defaults, "fusionBadges"), true)))
 
@@ -939,7 +939,7 @@ end sub
 
 function menuLogin() as object
     lg = m.login
-    names = { nuvio: "Nuvio", trakt: "Trakt", simkl: "Simkl" }
+    names = { nuvio: "RoosterTV", trakt: "Trakt", simkl: "Simkl" }
     title = L("Conectar ") + names[lg.service]
     url = lg.url
     showUrl = url
@@ -1043,7 +1043,7 @@ end sub
 
 sub startNuvioSync()
     m.quietSync = false
-    showBusy(L("Sincronizando con Nuvio..."))
+    showBusy(L("Sincronizando con RoosterTV..."))
     runNuvioSync()
 end sub
 
@@ -1094,7 +1094,7 @@ sub Sync_Handle(task as object)
         return
     end if
     St_Remove("accountSyncError")
-    if toast then Toast_Show(L("Sincronizado con Nuvio"))
+    if toast then Toast_Show(L("Sincronizado con RoosterTV"))
     m.needsReload = true
     m.metaCache = {}
     m.watchedCache = invalid
@@ -1106,7 +1106,7 @@ sub Sync_Handle(task as object)
     end if
     if not m.settingsOpen and m.stack.Count() = 0 then reloadWhenIdle()
     if quiet then return
-    Toast_Show(L("Sincronizado con Nuvio"))
+    Toast_Show(L("Sincronizado con RoosterTV"))
 end sub
 
 sub TrackAuth_Hide()

@@ -123,29 +123,7 @@ function Nuvio_Ensure() as boolean
 end function
 
 function Nuvio_Discover(raw as string, keepSession = false as boolean) as object
-    url = raw.Trim()
-    if url = "" then return { ok: false, error: L("Escribe la dirección del servidor.") }
-    if Instr(1, url, "://") = 0 then url = "https://" + url
-    while Right(url, 1) = "/"
-        url = Left(url, Len(url) - 1)
-    end while
-    if Instr(1, url, "/.well-known/nuvio") = 0 then url = url + "/.well-known/nuvio"
-    r = Http_Request("GET", url, {}, invalid, 15000)
-    d = r.json
-    if type(d) <> "roAssociativeArray" or LCase(Str_Of(d.service)) <> "nuvio" then return { ok: false, error: L("Esa dirección no tiene un servidor de Nuvio.") }
-    backend = Str_Of(d.backend_url)
-    key = Str_Of(d.publishable_key)
-    if backend = "" or key = "" then return { ok: false, error: L("El servidor no publica su configuración completa.") }
-    integ = St_Integrations()
-    integ.nuvioUrl = backend
-    integ.nuvioKey = key
-    integ.nuvioAvatarBase = Str_Of(d.avatar_public_base_url)
-    if not keepSession
-        integ.nuvioAccess = ""
-        integ.nuvioRefresh = ""
-    end if
-    St_SaveIntegrations(integ)
-    return { ok: true }
+    return { ok: Nuvio_Configured(St_Integrations()) }
 end function
 
 function Nuvio_SaveTokens(json as dynamic) as boolean
@@ -166,8 +144,8 @@ function Nuvio_SaveTokens(json as dynamic) as boolean
 end function
 
 function Nuvio_EmailLogin(email as string, password as string) as object
-    if St_Integrations().nuvioUrl = "" then return { ok: false, error: L("No hay un servidor de Nuvio configurado. Agrégalo desde el celular (pestaña Cuenta).") }
-    if not Nuvio_Ensure() then return { ok: false, error: L("No se pudo conectar con el servidor de Nuvio. Revisa la conexión a internet del Roku.") }
+    if St_Integrations().nuvioUrl = "" then return { ok: false, error: L("No hay un servidor de RoosterTV configurado. Agrégalo desde el celular (pestaña Cuenta).") }
+    if not Nuvio_Ensure() then return { ok: false, error: L("No se pudo conectar con el servidor de RoosterTV. Revisa la conexión a internet del Roku.") }
     integ = St_Integrations()
     r = Http_Request("POST", integ.nuvioUrl + "/auth/v1/token?grant_type=password", { apikey: integ.nuvioKey }, { email: email, password: password }, 15000)
     if r.code = 200 and Nuvio_SaveTokens(r.json)
@@ -209,8 +187,8 @@ function Nuvio_Nonce() as string
 end function
 
 function Nuvio_QrStart() as object
-    if St_Integrations().nuvioUrl = "" then return { ok: false, error: L("No hay un servidor de Nuvio configurado. Agrégalo desde el celular (pestaña Cuenta).") }
-    if not Nuvio_Ensure() then return { ok: false, error: L("No se pudo conectar con el servidor de Nuvio. Revisa la conexión a internet del Roku.") }
+    if St_Integrations().nuvioUrl = "" then return { ok: false, error: L("No hay un servidor de RoosterTV configurado. Agrégalo desde el celular (pestaña Cuenta).") }
+    if not Nuvio_Ensure() then return { ok: false, error: L("No se pudo conectar con el servidor de RoosterTV. Revisa la conexión a internet del Roku.") }
     integ = St_Integrations()
     if not Nuvio_Anonymous() then return { ok: false, error: L("El servidor no permitió iniciar la sesión del televisor.") }
     nonce = Nuvio_Nonce()
@@ -310,10 +288,10 @@ end function
 function Nuvio_Sync() as object
     Nuvio_Ensure()
     integ = St_Integrations()
-    if not Nuvio_Configured(integ) or integ.nuvioAccess = "" then return { ok: false, error: L("No has iniciado sesión en Nuvio.") }
+    if not Nuvio_Configured(integ) or integ.nuvioAccess = "" then return { ok: false, error: L("No has iniciado sesión en RoosterTV.") }
     if St_SyncDirty(St_ActiveProfile().id).Count() > 0 then Nuvio_Push()
     rows = Nuvio_Rpc("sync_pull_profiles", {})
-    if type(rows) <> "roArray" then return { ok: false, error: L("No se pudieron leer tus perfiles de Nuvio.") }
+    if type(rows) <> "roArray" then return { ok: false, error: L("No se pudieron leer tus perfiles de RoosterTV.") }
     profiles = []
     usesPrimary = {}
     avatars = Nuvio_Avatars()
@@ -1096,10 +1074,10 @@ end function
 function Nuvio_Push() as object
     Nuvio_Ensure()
     integ = St_Integrations()
-    if not Nuvio_Configured(integ) or integ.nuvioAccess = "" then return { ok: false, error: L("No has iniciado sesión en Nuvio.") }
+    if not Nuvio_Configured(integ) or integ.nuvioAccess = "" then return { ok: false, error: L("No has iniciado sesión en RoosterTV.") }
     profile = St_ActiveProfile()
     index = ToInt(profile.remote, 0)
-    if index <= 0 then return { ok: false, error: L("Este perfil no está vinculado a Nuvio.") }
+    if index <= 0 then return { ok: false, error: L("Este perfil no está vinculado a RoosterTV.") }
     pid = profile.id
     dirty = St_SyncDirty(pid)
     done = []
