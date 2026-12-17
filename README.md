@@ -12,7 +12,7 @@ the RoosterTV backend.
 | Followed teams and scores | `components/Rooster.brs`, `components/LiveUi.brs` |
 | Find the channel that carries a game | `components/RoosterMatch.brs` |
 
-Open **Settings → Live TV** for the RoosterTV section: sign in, sync lists,
+Open **Settings → Content & Discovery → Live TV** for the RoosterTV section: sign in, sync lists,
 follow teams, and see the games of your teams.
 
 Build the channel with `python3 tools/package.py` and install
@@ -72,7 +72,7 @@ Profiles & Sync editor.
 
 </div>
 
-This is an unofficial Roku channel based on [Nuvio](https://github.com/NuvioMedia). It is in **beta**: the current version is **0.2.1**. It lets you browse and play content from Stremio-style addons on any Roku TV or streaming stick.
+This is an unofficial Roku channel based on [Nuvio](https://github.com/NuvioMedia). It is in **beta**: the current version is **0.2.2**. It lets you browse and play content from Stremio-style addons on any Roku TV or streaming stick.
 
 **Nuvio TV is on the [Roku Channel Store](https://channelstore.roku.com/details/ecc53316c7c9f9a329cd5c50a61d9e13:037650bde6a51ccb99e22852d4b0b62e/nuvio-tv).** You can also find it by searching "Nuvio TV" in the Streaming Store on your Roku.
 

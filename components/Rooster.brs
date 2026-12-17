@@ -132,7 +132,7 @@ function Rs_PlaylistList() as object
         return { ok: false, code: r.code, error: Rs_Error(r, "The account playlists could not load."), playlists: [] }
     end if
     list = v.playlists
-    if type(list) <> "roArray" then list = []
+    if type(list) <> "roArray" then return { ok: false, error: "Invalid playlist response." }
     return { ok: true, revision: ToInt(v.revision, 0), playlists: list }
 end function
 
@@ -185,7 +185,8 @@ end function
 ' --------------------------------------------------------------------- Sports
 
 function Rs_ProfileIndex() as integer
-    idx = ToInt(St_ActiveProfileIndex(), 1)
+    ' Server profile IDs are not zero-based positions in the local picker.
+    idx = ToInt(St_ActiveProfile().remote, St_ActiveProfileIndex() + 1)
     if idx < 1 then idx = 1
     return idx
 end function
@@ -248,13 +249,13 @@ function Rs_CleanTeams(teams as object) as object
     seen = {}
     for each t in teams
         if type(t) = "roAssociativeArray" then
-            l = Str_Of(t.l)
+            leagueId = Str_Of(t.l)
             n = Str_Of(t.n)
-            if l <> "" and n <> "" then
-                key = l + ":" + Str_Of(t.id) + Str_Of(t.n)
+            if leagueId <> "" and n <> "" then
+                key = leagueId + ":" + Str_Of(t.id) + Str_Of(t.n)
                 if not seen.DoesExist(key) then
                     seen[key] = true
-                    team = { l: l, n: n, id: Str_Of(t.id), a: Str_Of(t.a), logo: Str_Of(t.logo), s: Str_Of(t.s), k: Str_Of(t.k) }
+                    team = { l: leagueId, n: n, id: Str_Of(t.id), a: Str_Of(t.a), logo: Str_Of(t.logo), s: Str_Of(t.s), k: Str_Of(t.k) }
                     if t.c <> invalid then team.c = t.c
                     out.Push(team)
                 end if
@@ -345,8 +346,8 @@ function Rs_LeagueTeams(league as string) as object
     if type(d.sports) = "roArray" and d.sports.Count() > 0 then
         s = d.sports[0]
         if type(s) = "roAssociativeArray" and type(s.leagues) = "roArray" and s.leagues.Count() > 0 then
-            l = s.leagues[0]
-            if type(l) = "roAssociativeArray" then rows = l.teams
+            leagueId = s.leagues[0]
+            if type(leagueId) = "roAssociativeArray" then rows = leagueId.teams
         end if
     end if
     if type(rows) <> "roArray" and type(d.teams) = "roArray" then rows = d.teams
@@ -376,12 +377,12 @@ function Rs_SportsGames() as object
     order = []
     names = {}
     for each t in teams
-        l = Str_Of(t.l)
-        if l <> "" and not leagues.DoesExist(l) then
-            leagues[l] = true
-            order.Push(l)
+        leagueId = Str_Of(t.l)
+        if leagueId <> "" and not leagues.DoesExist(leagueId) then
+            leagues[leagueId] = true
+            order.Push(leagueId)
         end if
-        names[l + ":" + Str_Of(t.id)] = true
+        names[leagueId + ":" + Str_Of(t.id)] = true
     end for
     for each league in order
         d = Rs_Espn(league, "scoreboard")

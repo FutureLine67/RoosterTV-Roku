@@ -267,7 +267,8 @@ function Settings_Model() as object
     layout.rows.Push(Set_Row("customPoster", L("Póster personalizado"), L("Patrón de URL de un servicio de pósters, como RPDB. Mejor pégalo desde el celular."), posterValue))
 
 
-    content = { id: "content", label: L("Contenido y descubrimiento"), subtitle: L("Addons, catálogos y colecciones"), rows: [] }
+    content = { id: "content", label: L("Contenido y descubrimiento"), subtitle: "IPTV, " + L("Addons, catálogos y colecciones"), rows: [] }
+    content.rows.Push(Set_Row("sourceSetup", "Add a source", "IPTV, add-ons, Jellyfin, Emby or Plex", ""))
     content.rows.Push(Set_Row("addons", "Addons", L("Agrega, ordena o elimina addons."), St_Addons().Count().ToStr()))
     content.rows.Push(Set_Row("catalogs", L("Catálogos"), L("Muestra, oculta y reordena las filas del inicio."), m.catalogs.Count().ToStr()))
     content.rows.Push(Set_Row("collection", L("Importar colección"), L("Dirección de un .json con una lista de addons."), ""))
@@ -471,10 +472,13 @@ function Settings_Model() as object
     advanced.rows.Push(Set_Row("clearHistory", L("Borrar historial de Seguir viendo"), L("Solo de este perfil."), ""))
     advanced.rows.Push(Set_Row("phone", L("Configurar desde el celular"), "", url))
 
-    about = { id: "about", label: L("Acerca de"), subtitle: L("Información de la app, actualizaciones y enlaces legales"), rows: [] }
+    about = { id: "about", label: "About Me", subtitle: L("Información de la app, actualizaciones y enlaces legales"), rows: [] }
     about.rows.Push({ id: "", kind: "logo", label: L("Versión ") + App_Version(), desc: L("Cliente RoosterTV para Roku") })
     verText = App_Version()
     if App_Lite() then verText = verText + " · Lite"
+    about.rows.Push(Set_Info("nuvioCredit", "Built on Nuvio", "Special thanks to NuvioMedia, Tapframe and the Nuvio community.", "nuvio.tv"))
+    about.rows.Push(Set_Info("rokuCredit", "Roku project", "Based on github.com/Esmequiinn/NuvioTVSmart-Roku.", "Esmequiinn"))
+    about.rows.Push(Set_Info("maintainer", "About Me", "I maintain RoosterTV. See roostertv.nolanslab.cc/about.html for credits.", "FutureLine67"))
     about.rows.Push(Set_Info("version", L("RoosterTV para Roku"), L("Cliente RoosterTV para Roku"), verText))
     about.rows.Push(Set_Info("license", L("Licencia"), L("Basado en Nuvio, licencia GPL-3.0."), "GPL-3.0"))
     dev = Set_DeviceInfo()
@@ -492,8 +496,11 @@ function Settings_Model() as object
     about.rows.Push(Set_Info("formats", L("Formatos compatibles"), formats + chr(10) + L("Según tu Roku y tu tele. La reproducción automática evita lo que no es compatible."), ""))
 
     conn = Conn_Sections(integ)
-    sections = [account, profilesSection, party, appearance, layout, content, integration, conn[0], conn[1]]
-    if Live_On() then sections.Push(Live_Sections())
+    content.rows.Append(conn[1].rows)
+    content.rows.Push(Set_Header("IPTV"))
+    liveSettings = Live_Sections()
+    content.rows.Append(liveSettings.rows)
+    sections = [account, profilesSection, party, appearance, layout, content, integration, conn[0]]
     sections.Append([fusion, playback, tracking, advanced, about])
     return { sections: sections }
 end function
@@ -593,6 +600,13 @@ sub onSettingsEvent()
         integ.nuvioEmail = ""
         St_SaveIntegrations(integ)
         St_Remove("accountSyncError")
+        m.sourceProfile = invalid
+        localLists = []
+        for each lst in Iptv_All()
+            if Str_Of(lst.acct) = "" then localLists.Push(lst)
+        end for
+        St_Set("iptvLists", localLists)
+        if m.livePage <> invalid then m.livePage.reload = true
         refreshSettings()
     else if row = "newProfile"
         showKeyboard("newProfile", L("Nombre del perfil"), "", {})
@@ -688,6 +702,8 @@ sub onSettingsEvent()
         applyTheme()
         m.needsReload = true
         refreshSettings()
+    else if row = "sourceSetup"
+        openMenu("addSource", {})
     else if row = "addons"
         openMenu("addons", {})
     else if row = "catalogs"
@@ -1097,6 +1113,9 @@ sub Sync_Handle(task as object)
         return
     end if
     St_Remove("accountSyncError")
+    if not Bool_Of(m.pendingSync, false) and Bool_Of(r.sourcesChecked, false) and Str_Of(r.sourceProfile) = Str_Of(m.sourceProfile)
+        Source_Task("sourceCheck", {})
+    end if
     if toast then Toast_Show(L("Sincronizado con RoosterTV"))
     m.needsReload = true
     m.metaCache = {}

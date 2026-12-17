@@ -352,12 +352,14 @@ function Nuvio_Sync() as object
     St_SaveSettings(s)
     owner = Nuvio_Owner()
     counts = { addons: 0, library: 0, progress: 0 }
+    sourcesChecked = false
     for each p in profiles
         addonProfile = p.remote
         if usesPrimary[p.id] then addonProfile = 1
         addons = Nuvio_PullAddons(owner, addonProfile)
         if addons <> invalid
-            St_Set("addons_" + p.id, addons)
+            if p.id = s.active then sourcesChecked = true
+            if not St_SyncDirty(p.id).DoesExist("addons") then St_Set("addons_" + p.id, addons)
             counts.addons = counts.addons + addons.Count()
         end if
         lib = Nuvio_PullLibrary(p.remote)
@@ -391,7 +393,7 @@ function Nuvio_Sync() as object
     now = CreateObject("roDateTime")
     now.ToLocalTime()
     St_SetIntegration("nuvioLastSync", now.AsDateString("short-month-short-weekday") + " " + Fmt_Clock(now))
-    return { ok: true, profiles: profiles.Count(), addons: counts.addons, library: counts.library, progress: counts.progress }
+    return { ok: true, sourceProfile: s.active, sourcesChecked: sourcesChecked, profiles: profiles.Count(), addons: counts.addons, library: counts.library, progress: counts.progress }
 end function
 
 function Nuvio_Avatars() as object
@@ -512,7 +514,6 @@ function Nuvio_PullAddons(owner as string, index as integer) as dynamic
             end if
         end if
     end for
-    if items.Count() = 0 then return invalid
     sorted = []
     while items.Count() > 0
         best = 0

@@ -476,11 +476,89 @@ sub Profile_Enter(pid as string)
         ' A profile change needs its own account data now. A quiet sync started
         ' before the profile was chosen is throttled for two minutes and would
         ' leave Continue Watching and the library empty.
-        startQuietSync(true)
+        m.sourceProfile = pid
+        if Rs_SignedIn()
+            startQuietSync(true)
+        else
+            Source_Check()
+        end if
     else
         focusCurrent()
         Deep_Try()
     end if
+end sub
+
+function Source_Configured() as boolean
+    if Cloud_Connected(St_Integrations()).Count() > 0 then return true
+    for each addonUrl in St_Addons()
+        url = LCase(addonUrl)
+        host = Live_Host(url)
+        if host <> "" and host <> "v3-cinemeta.strem.io" and host <> "cinemeta-v3.strem.io" and host <> "opensubtitles-v3.strem.io" then return true
+    end for
+    for each sv in Srv_List()
+        if sv.on <> false then return true
+    end for
+    for each lst in Iptv_Lists()
+        if lst.on <> false and (Str_Of(lst.acct) = "" or Rs_SignedIn()) then return true
+    end for
+    return false
+end function
+
+' Only choose the initial page once, for the profile that started the check.
+sub Source_Check()
+    if Str_Of(m.sourceProfile) <> Iptv_Pid() then return
+    m.sourceProfile = invalid
+    if Source_Configured() or m.page <> "home" or overlayOpen() then return
+    openMenu("addSource", {})
+end sub
+
+sub Source_Task(mode as string, params as object)
+    if m.sourceTask <> invalid
+        if mode = "sourceCheck" then m.sourceRetry = true
+        if mode <> "sourceCheck" then Toast_Show("Please wait for the playlist sync to finish.")
+        return
+    end if
+    m.sourceOwner = Iptv_Pid()
+    m.sourceTask = CreateObject("roSGNode", "IptvTask")
+    m.sourceTask.mode = mode
+    m.sourceTask.params = params
+    m.sourceTask.observeField("result", "onSourceResult")
+    m.sourceTask.control = "RUN"
+end sub
+
+sub onSourceResult(event as object)
+    task = event.getRoSGNode()
+    if m.sourceTask = invalid or not task.isSameNode(m.sourceTask) then return
+    task.unobserveField("result")
+    m.sourceTask = invalid
+    if Bool_Of(m.sourceRetry, false)
+        m.sourceRetry = false
+        Source_Task("sourceCheck", {})
+        return
+    end if
+    if m.sourceOwner <> Iptv_Pid() or not Rs_SignedIn() then return
+    if not Bool_Of(task.result.ok, false)
+        Toast_Show("Could not sync playlists. Try again in Content & Discovery.")
+        return
+    end if
+    if not Bool_Of(task.result.refreshed, false)
+        Toast_Show("Saved. Sync playlists again to refresh this Roku.")
+        return
+    end if
+    if m.livePage <> invalid and (task.mode <> "sourceCheck" or Live_Lists().Count() > 0) then m.livePage.reload = true
+    refreshSettings()
+    if task.mode = "sourceCheck"
+        Source_Check()
+    else
+        Source_Finish()
+    end if
+end sub
+
+sub Source_Finish()
+    if m.stack.Count() > 0
+        if m.stack.Peek().id = "addSource" then closeMenu()
+    end if
+    focusCurrent()
 end sub
 
 sub loadHome()

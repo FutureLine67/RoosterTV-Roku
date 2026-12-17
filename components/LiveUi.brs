@@ -1,5 +1,5 @@
 function Live_On() as boolean
-    return App_Edition() = "iptv"
+    return true
 end function
 
 sub Live_Setup()
@@ -569,6 +569,10 @@ function Live_Sheet(handler as string, choice as string, data as dynamic) as boo
         for each lst in lists
             if lst.id = id
                 if choice = "toggle"
+                    if Str_Of(lst.acct) <> ""
+                        Source_Task("togglePlaylist", { acct: lst.acct, enabled: lst.on = false })
+                        return true
+                    end if
                     lst.on = lst.on = false
                     out.Push(lst)
                 else if choice = "auto"
@@ -589,7 +593,10 @@ function Live_Sheet(handler as string, choice as string, data as dynamic) as boo
         end for
         if choice = "remove"
             for each lst in lists
-                if lst.id = id and Str_Of(lst.acct) <> "" then Rs_PlaylistRemove(Str_Of(lst.acct))
+                if lst.id = id and Str_Of(lst.acct) <> ""
+                    Source_Task("removePlaylist", { acct: lst.acct })
+                    return true
+                end if
             end for
         end if
         if choice = "toggle" or choice = "remove" or choice = "auto"
@@ -657,7 +664,7 @@ function Live_Sections() as object
         sec.rows.Push(Set_Info("rstvWho", L("Sesión"), L("Tus listas y tus equipos se guardan en tu cuenta RoosterTV."), who))
         sec.rows.Push(Set_Row("rstvSync", L("Sincronizar listas de la cuenta"), L("Trae las listas creadas en la web y quita las que borraste allí."), ""))
         sec.rows.Push(Set_Row("roosterLocal", "Local", "Find nearby stations in your loaded TV channels and edit your ZIP.", ""))
-        sec.rows.Push(Set_Row("rstvSports", L("Equipos seguidos"), L("Sigue equipos y ligas. Se guarda en tu cuenta para este perfil."), Rs_SportsTeams().Count().ToStr()))
+        sec.rows.Push(Set_Row("rstvSports", L("Equipos seguidos"), L("Sigue equipos y ligas. Se guarda en tu cuenta para este perfil."), ""))
     else
         sec.rows.Push(Set_Row("rstvSignIn", L("Iniciar sesión en RoosterTV"), L("Escanea el QR o escribe el código en la web de RoosterTV. Tus listas y equipos quedan en la cuenta."), ""))
     end if
@@ -669,13 +676,14 @@ function Live_Sections() as object
         if Str_Of(lst.type) = "xtream" then kind = "Xtream"
         status = L("Activada")
         if lst.on = false then status = L("Desactivada")
-        desc = kind + "  ·  " + Str_Of(lst.url) + Str_Of(lst.server)
+        desc = kind
+        if Str_Of(lst.acct) <> "" then desc = desc + "  ·  RoosterTV"
         if not Iptv_Mine(lst)
             desc = desc + chr(10) + L("Compartida por {p}").Replace("{p}", Iptv_OwnerName(lst))
         else if Iptv_ShareNames(lst) <> ""
             desc = desc + chr(10) + L("Compartida con {p}").Replace("{p}", Iptv_ShareNames(lst))
         end if
-        if Str_Of(lst.epg) <> "" then desc = desc + chr(10) + L("Guía: {u}").Replace("{u}", Str_Of(lst.epg))
+        if Str_Of(lst.epg) <> "" then desc = desc + chr(10) + L("Guía (EPG)")
         sec.rows.Push(Set_Row("liveList:" + lst.id, Str_Of(lst.name), desc, status))
     end for
     sec.rows.Push(Set_Header(L("Agregar")))
@@ -926,8 +934,10 @@ function Live_Host(url as string) as string
     a = url
     p = Instr(1, a, "://")
     if p > 0 then a = Mid(a, p + 3)
-    s = Instr(1, a, "/")
-    if s > 0 then a = Left(a, s - 1)
+    for each delim in ["/", "?", "#"]
+        s = Instr(1, a, delim)
+        if s > 0 then a = Left(a, s - 1)
+    end for
     c = Instr(1, a, "@")
     if c > 0 then a = Mid(a, c + 1)
     return a
@@ -1013,16 +1023,9 @@ function Live_Keyboard(kind as string, text as string, data as dynamic) as boole
             return true
         end if
         if Rs_SignedIn()
-            r = Rs_AccountPlaylistAdd(entry)
-            if Bool_Of(r.ok, false)
-                m.liveForm = invalid
-                Live_SaveLists(Live_Lists())
-                refreshSettings()
-                Toast_Show(L("Lista guardada en tu cuenta RoosterTV. Cargando canales..."))
-                focusCurrent()
-                return true
-            end if
-            Toast_Show(L("No se guardó en la cuenta. Se guarda en este Roku."))
+            Source_Task("addPlaylist", entry)
+            m.liveForm = invalid
+            return true
         end if
         lists = Live_Lists()
         lists.Push(entry)
@@ -1030,7 +1033,7 @@ function Live_Keyboard(kind as string, text as string, data as dynamic) as boole
         m.liveForm = invalid
         refreshSettings()
         Toast_Show(L("Lista agregada. Cargando canales..."))
-        focusCurrent()
+        Source_Finish()
         return true
     end if
     if kind = "liveEpgEdit"

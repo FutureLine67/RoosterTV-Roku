@@ -100,6 +100,18 @@ end function
 
 function buildMenu(id as string, data as object) as object
     if Left(id, 5) = "cloud" then return Cloud_Menu(id, data)
+    if id = "addSource"
+        menu = menuOf("Add a source", L("Contenido y descubrimiento"))
+        addEntry(menu, "IPTV · M3U", L("Lista M3U"), { act: "source", row: "liveAdd:m3u" })
+        addEntry(menu, "IPTV · Xtream", L("Cuenta Xtream"), { act: "source", row: "liveAdd:xtream" })
+        addEntry(menu, "Add-on", L("Dirección del addon"), { act: "kbAddon" })
+        for each k in Srv_Kinds()
+            addEntry(menu, k.name, L("Agregar servidor"), { act: "source", row: "srvAdd:" + k.id })
+        end for
+        if not Rs_SignedIn() then addEntry(menu, L("Iniciar sesión en RoosterTV"), "QR", { act: "source", row: "rstvSignIn" })
+        addEntry(menu, L("Configurar desde el celular"), Net_ServerUrl(), { go: "phone" })
+        return menu
+    end if
     if id = "settings" then return menuSettings()
     if id = "phone" then return menuPhone()
     if id = "addons" then return menuAddons()
@@ -138,7 +150,7 @@ function menuSettings() as object
     addEntry(menu, L("Apariencia y reproducción"), L("Color, títulos por fila, Seguir viendo y subtítulos."), { go: "appearance" })
     addEntry(menu, L("Importar colección (.json)"), L("Escribe la dirección de un archivo .json con una lista de addons."), { act: "kbCollection" })
     addEntry(menu, L("Recargar catálogos"), L("Vuelve a pedir los catálogos a todos tus addons."), { act: "reload" })
-    addEntry(menu, L("Acerca de"), "", { go: "about" })
+    addEntry(menu, "About Me", "", { go: "about" })
     return menu
 end function
 
@@ -271,7 +283,8 @@ end function
 
 function menuAbout() as object
     info = L("Cliente RoosterTV para Roku") + chr(10) + L("Versión ") + App_Version() + L("  ·  Basado en Nuvio (licencia GPL-3.0)") + chr(10) + Device_Summary()
-    menu = menuOf(Config_Brand() + " para Roku", info)
+    info = "Maintained by FutureLine67. Special thanks to NuvioMedia, Tapframe and Esmequiinn/NuvioTVSmart-Roku." + chr(10) + info
+    menu = menuOf("About Me | Built on Nuvio", info)
     addEntry(menu, L("Volver"), "", { act: "back" })
     return menu
 end function
@@ -364,6 +377,9 @@ sub runAction(a as object)
     else if act = "reload"
         m.needsReload = true
         goHome()
+    else if act = "source"
+        if Live_Row(a.row) then return
+        if Conn_Row(a.row) then return
     else if act = "kbAddon"
         showKeyboard("addon", L("Dirección del addon"), "https://", {})
     else if act = "switchProfile"

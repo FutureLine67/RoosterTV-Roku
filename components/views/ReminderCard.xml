@@ -4,6 +4,7 @@
         <field id="show" type="assocarray" alwaysNotify="true" onChange="onShow" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/ReminderCard.brs" />
     <children>
         <Group id="box" translation="[1940,56]">

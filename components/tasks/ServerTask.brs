@@ -573,7 +573,7 @@ function Srv_IptvState() as object
         guide = Srv_IptvGuide(lst, epgs, stats)
         out.Push({ id: Str_Of(lst.id), name: Str_Of(lst.name), type: Str_Of(lst.type), url: Str_Of(lst.url), server: Str_Of(lst.server), user: Str_Of(lst.user), epg: Str_Of(lst.epg), on: lst.on <> false, mine: Iptv_Mine(lst), shared: Bool_Of(lst.shared, false), owner: Iptv_OwnerName(lst), guide: guide })
     end for
-    return { on: App_Edition() = "iptv" or Iptv_All().Count() > 0, lists: out }
+    return { on: true, lists: out }
 end function
 
 function Srv_IptvApply(act as string, body as object, res as object) as object

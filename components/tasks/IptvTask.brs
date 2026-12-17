@@ -6,6 +6,33 @@ sub execute()
     mode = m.top.mode
     p = m.top.params
     if p = invalid then p = {}
+    if mode = "sourceCheck" or mode = "addPlaylist" or mode = "removePlaylist" or mode = "togglePlaylist"
+        if not Rs_SignedIn()
+            m.top.result = { ok: false }
+            return
+        end if
+        if mode = "addPlaylist"
+            saved = Rs_AccountPlaylistAdd(p)
+            refreshed = false
+            if type(saved.sync) = "roAssociativeArray" then refreshed = Bool_Of(saved.sync.ok, false)
+            m.top.result = { ok: Bool_Of(saved.ok, false), refreshed: refreshed }
+        else
+            if mode = "togglePlaylist"
+                if not Rs_SetPlaylistEnabled(Str_Of(p.acct), Bool_Of(p.enabled, false))
+                    m.top.result = { ok: false }
+                    return
+                end if
+            else if mode = "removePlaylist"
+                if not Rs_PlaylistRemove(Str_Of(p.acct))
+                    m.top.result = { ok: false }
+                    return
+                end if
+            end if
+            sync = Rs_SyncPlaylists()
+            m.top.result = { ok: Bool_Of(sync.ok, false), refreshed: Bool_Of(sync.ok, false) }
+        end if
+        return
+    end if
     if mode = "localStations"
         path = "https://roostertv-app.nolanslab.cc/api/local-channels?profile=" + p.profile.ToStr()
         headers = { Authorization: "Bearer " + Str_Of(St_Integrations().nuvioAccess) }

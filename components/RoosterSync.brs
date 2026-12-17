@@ -13,7 +13,7 @@ sub Rs_StartupSync()
     if not Rs_SignedIn() then return
     if not Rs_StartupDue() then return
     lists = Rs_SyncPlaylists()
-    if Bool_Of(lists.ok, false) and m.livePage <> invalid then Live_SaveLists(Live_Lists())
+    if not lists.ok then return
     Rs_SetupSync()
     St_Set("rsStartupAt", CreateObject("roDateTime").AsSeconds())
 end sub
@@ -78,7 +78,7 @@ function Rs_SyncPlaylists() as object
     r = Rs_PlaylistList()
     if not r.ok then return r
     creds = Rs_AccountPlaylists()
-    local = Iptv_All()
+    local = Iptv_Lists()
     keep = []
     known = {}
     for each lst in local
@@ -89,7 +89,6 @@ function Rs_SyncPlaylists() as object
             keep.Push(lst)
         end if
     end for
-    pid = Iptv_Pid()
     added = 0
     updated = 0
     for each p in r.playlists
@@ -104,6 +103,7 @@ function Rs_SyncPlaylists() as object
                     ' them. An owner from an older local profile hides them.
                     lst.owner = ""
                     Rs_ApplyPlaylistLogin(lst, creds, acct)
+                    keep.Push(lst)
                     known.Delete(acct)
                     updated = updated + 1
                 else
@@ -120,6 +120,25 @@ function Rs_SyncPlaylists() as object
     removed = known.Count()
     Iptv_SaveLists(keep)
     return { ok: true, added: added, updated: updated, removed: removed, total: r.playlists.Count() }
+end function
+
+function Rs_SetPlaylistEnabled(acct as string, enabled as boolean) as boolean
+    if acct = "" or not Rs_SignedIn() then return false
+    saved = Rs_SetupGet()
+    if not saved.ok then return false
+    raw = saved.data.playlists
+    if type(raw) = "roAssociativeArray" then raw = raw.v
+    if IsStr(raw) then raw = Json_Parse(raw)
+    if type(raw) <> "roArray" then return false
+    for each playlist in raw
+        if type(playlist) = "roAssociativeArray" and Str_Of(playlist.id) = acct
+            playlist.enabled = enabled
+            saved.data.playlists = { t: "str", v: FormatJson(raw) }
+            written = Rs_SetupPut(saved.data, saved.revision)
+            return Bool_Of(written.ok, false)
+        end if
+    end for
+    return false
 end function
 
 function Rs_PlaylistIsAccount(lst as object) as boolean
