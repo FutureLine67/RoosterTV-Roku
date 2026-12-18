@@ -21,6 +21,11 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
           lfs: true
+      - name: Exercise account and preference sync
+        run: |
+          npm install --global brs@0.45.0
+          python3 -B tools/test_sources.py
+          python3 -B tools/test_preferences.py
       - name: Package Roku sideload ZIPs
         run: python3 tools/package.py
       - uses: actions/upload-artifact@v4

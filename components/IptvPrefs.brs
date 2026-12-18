@@ -17,6 +17,7 @@ sub Iptv_SetPref(name as string, value as dynamic)
     key = "iptvPrefs_" + Str_Of(St_ActiveProfile().id)
     p = St_Get(key, invalid)
     if type(p) <> "roAssociativeArray" then p = {}
+    Rs_PrefDirty(name, value)
     p[name] = value
     St_Set(key, p)
 end sub

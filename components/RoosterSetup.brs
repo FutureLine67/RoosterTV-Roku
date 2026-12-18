@@ -129,20 +129,155 @@ function Rs_SetupSync() as object
         if not g.ok then return g
         data = g.data
         if type(data) <> "roAssociativeArray" then data = {}
+        plan = Rs_PrefPlan(data)
+        if not plan.ok then return plan
         local = Rs_LocalSyncParts()
+        write = dirty or data.Count() = 0 or plan.changed
         if dirty or data.Count() = 0 then
             for each key in local
                 data[key] = local[key]
             end for
-        else
+        end if
+        if plan.changed then data[plan.slot] = Rs_WrapStr(FormatJson(plan.document))
+        if plan.scope <> Rs_PrefScope() then return {ok:false,error:"The active account or profile changed. Sync again."}
+        if not write
             Rs_ApplySyncParts(data)
+            Rs_PrefApply(plan)
+            return {ok:true, revision:g.revision, pushed:false, applied:true}
         end if
         w = Rs_SetupPut(data, ToInt(g.revision, 0))
         if w.ok then
+            if plan.scope <> Rs_PrefScope() then return {ok:false,error:"The active account or profile changed. Sync again."}
+            if not dirty then Rs_ApplySyncParts(data)
+            Rs_PrefApply(plan)
             St_Set(Rs_DirtyFlag(), false)
-            return { ok: true, revision: w.revision, pushed: dirty, applied: not dirty }
+            return { ok: true, revision: w.revision, pushed: true, applied: not dirty }
         end if
         if ToInt(w.code, 0) <> 409 then return w
     end for
     return { ok: false, error: "The account changed on another device. Try again." }
 end function
+function Rs_PrefDefaults() as object
+    values = Iptv_PrefDefaults()
+    values.Delete("pin")
+    values.prebuffer = 0
+    return values
+end function
+
+function Rs_PrefSlot() as string
+    idx = Rs_ProfileIndex()
+    if idx > 1 then return "roku_settings_" + idx.ToStr()
+    return "roku_settings"
+end function
+
+function Rs_PrefScope() as string
+    token = Str_Of(Rs_Integ().nuvioAccess)
+    parts = token.Split(".")
+    if parts.Count() <> 3 then return ""
+    encoded = parts[1].Replace("-", "+").Replace("_", "/")
+    while Len(encoded) mod 4 <> 0
+        encoded = encoded + "="
+    end while
+    bytes = CreateObject("roByteArray")
+    bytes.FromBase64String(encoded)
+    claims = ParseJson(bytes.ToAsciiString())
+    if type(claims) <> "roAssociativeArray" then return ""
+    subject = Str_Of(claims.sub)
+    if subject = "" then return ""
+    digest = CreateObject("roEVPDigest")
+    digest.Setup("sha256")
+    bytes.FromAsciiString(Rs_Base() + "|" + subject + "|" + Rs_ProfileIndex().ToStr())
+    return digest.Process(bytes)
+end function
+
+function Rs_PrefValid(key as string, value as dynamic) as boolean
+    defaults = Rs_PrefDefaults()
+    if not defaults.DoesExist(key) then return false
+    enums = {size:["compact", "normal", "large"], prebuffer:[0,1,2,4,8], barSecs:[3,6,10,15], listHours:[6,12,24,48], epgHours:[3,6,12,24], epgShift:[-180,-120,-90,-60,-30,0,30,60,90,120,180]}
+    if enums.DoesExist(key)
+        for each choice in enums[key]
+            if key = "size"
+                if IsStr(value) and choice = value then return true
+            else
+                kind = type(value)
+                numeric = kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger"
+                if numeric and choice = value then return true
+            end if
+        end for
+        return false
+    end if
+    return type(value) = "Boolean" or type(value) = "roBoolean"
+end function
+
+sub Rs_PrefDirty(key as string, value as dynamic)
+    if not Rs_SignedIn() or not Rs_PrefValid(key, value) then return
+    scope = Rs_PrefScope()
+    if scope = "" then return
+    dirty = St_Get("rsPrefDirty_" + scope, {})
+    if type(dirty) <> "roAssociativeArray" then dirty = {}
+    dirty[key] = value
+    St_Set("rsPrefDirty_" + scope, dirty)
+end sub
+
+function Rs_PrefPlan(data as object) as object
+    scope = Rs_PrefScope()
+    if scope = "" then return {ok:false, error:"Sign in again before syncing Roku preferences."}
+    slot = Rs_PrefSlot()
+    defaults = Rs_PrefDefaults()
+    remote = invalid
+    document = {schemaVersion:1, settings:{}}
+    if data.DoesExist(slot)
+        wrapped = data[slot]
+        if type(wrapped) <> "roAssociativeArray" then return {ok:false, error:"Saved Roku preferences could not load."}
+        if wrapped.t <> "str" or not IsStr(wrapped.v) then return {ok:false, error:"Saved Roku preferences could not load."}
+        parsed = ParseJson(wrapped.v)
+        if type(parsed) <> "roAssociativeArray" then return {ok:false, error:"Saved Roku preferences could not load."}
+        if parsed.schemaVersion <> 1 or type(parsed.settings) <> "roAssociativeArray" then return {ok:false, error:"Saved Roku preferences use an unsupported format."}
+        document = parsed
+        remote = parsed.settings
+        for each key in defaults
+            if not Rs_PrefValid(key, remote[key]) then return {ok:false, error:"Saved Roku preferences contain an invalid value."}
+        end for
+    end if
+    local = Iptv_Prefs()
+    values = {}
+    for each key in defaults
+        if Rs_PrefValid(key, local[key]) then values[key] = local[key] else values[key] = defaults[key]
+    end for
+    if remote <> invalid
+        for each key in remote
+            values[key] = remote[key]
+        end for
+    end if
+    dirty = St_Get("rsPrefDirty_" + scope, {})
+    baseline = St_Get("rsPrefBase_" + scope, {})
+    if type(dirty) <> "roAssociativeArray" then dirty = {}
+    if type(baseline) <> "roAssociativeArray" then baseline = {}
+    changed = remote = invalid
+    for each key in dirty
+        if Rs_PrefValid(key, dirty[key])
+            if remote <> invalid and baseline.DoesExist(key)
+                if remote[key] <> baseline[key] and remote[key] <> dirty[key] then return {ok:false,error:"Roku preferences changed on another device. Your local edits were kept. Review them before syncing again."}
+            end if
+            if remote = invalid
+                changed = true
+            else if remote[key] <> dirty[key]
+                changed = true
+            end if
+            values[key] = dirty[key]
+        end if
+    end for
+    document.settings = values
+    return {ok:true, scope:scope, slot:slot, settings:values, document:document, changed:changed}
+end function
+
+sub Rs_PrefApply(plan as object)
+    key = "iptvPrefs_" + Str_Of(St_ActiveProfile().id)
+    prefs = Iptv_Prefs()
+    for each name in plan.settings
+        if Rs_PrefValid(name, plan.settings[name]) then prefs[name] = plan.settings[name]
+    end for
+    St_Set(key, prefs)
+    St_Set("rsPrefBase_" + plan.scope, plan.settings)
+    St_Set("rsPrefDirty_" + plan.scope, {})
+end sub
