@@ -242,6 +242,7 @@ end function
 
 function Nuvio_Rpc(name as string, args as object) as dynamic
     r = Nuvio_Call("POST", "/rest/v1/rpc/" + name, args)
+    m.nuvioRpcStatus = ToInt(r.code, 0)
     if r.code >= 200 and r.code < 300 then return r.json
     return invalid
 end function
@@ -291,7 +292,7 @@ function Nuvio_Sync() as object
     if not Nuvio_Configured(integ) or integ.nuvioAccess = "" then return { ok: false, error: L("No has iniciado sesión en RoosterTV.") }
     if St_SyncDirty(St_ActiveProfile().id).Count() > 0 then Nuvio_Push()
     rows = Nuvio_Rpc("sync_pull_profiles", {})
-    if type(rows) <> "roArray" then return { ok: false, error: L("No se pudieron leer tus perfiles de RoosterTV.") }
+    if type(rows) <> "roArray" then return Nuvio_SyncFailure(L("No se pudieron leer tus perfiles de RoosterTV."), ToInt(m.nuvioRpcStatus, 0))
     profiles = []
     usesPrimary = {}
     avatars = Nuvio_Avatars()
@@ -2007,4 +2008,12 @@ function ProfileEdit_Save(p as object) as object
         end if
     end for
     return failed
+end function
+
+' Keep the RPC return contract; structured sync failure carries the transport status.
+function Nuvio_SyncFailure(text as string, status as integer) as object
+    kind = "connection"
+    if status = 503 then kind = "maintenance"
+    if status = 500 or (status >= 200 and status < 300) then kind = "unexpected"
+    return {ok:false, error:text, code:status, kind:kind}
 end function

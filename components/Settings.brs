@@ -1114,8 +1114,8 @@ sub Sync_Handle(task as object)
     if not Bool_Of(r.ok, false)
         ' Keep the reason on this device. An empty home reads it and explains
         ' why there is nothing to show.
-        St_Set("accountSyncError", { msg: Str_Of(r.error), at: CreateObject("roDateTime").AsSeconds() })
-        if not quiet or toast then showMessage(L("No se pudo sincronizar"), Str_Of(r.error))
+        St_Set("accountSyncError", { msg: Str_Of(r.error), code: ToInt(r.code, 0), kind: Str_Of(r.kind), at: CreateObject("roDateTime").AsSeconds() })
+        if not quiet or toast then Sync_ShowError(r)
         if m.page = "home" and m.area = "page" and (m.homeRows.content = invalid or m.homeRows.content.getChildCount() = 0) then reloadWhenIdle()
         return
     end if
@@ -1343,3 +1343,22 @@ sub HeroCats_Toggle(choice as string)
     refreshSettings()
     HeroCats_Open(focus)
 end sub
+
+sub Sync_ShowError(result as object)
+    hideBusy()
+    Sheet_Open({title:L("No se pudo sincronizar"), subtitle:Str_Of(result.error), reaction:Nuvio_ErrorReaction(result), items:[{id:"retry",label:L("Retry sync")},{id:"dismiss",label:L("Cerrar")}]}, "syncError", invalid)
+end sub
+
+sub Sync_ErrorAction(choice as string)
+    if choice = "retry"
+        if m.accountTask = invalid then startNuvioSync() else m.pendingSync = true
+    else
+        focusCurrent()
+    end if
+end sub
+
+function Nuvio_ErrorReaction(error as object) as string
+    if ToInt(error.code, 0) = 503 then return "sleepy"
+    if Str_Of(error.kind) = "unexpected" then return "dizzy"
+    return "nervous"
+end function

@@ -94,6 +94,8 @@ sub onSheetChosen()
         chip = ""
         if data <> invalid then chip = Str_Of(data.chip)
         Disc_Chosen(chip, choice)
+    else if handler = "syncError"
+        Sync_ErrorAction(choice)
     else if handler = "message"
         if Bool_Of(m.exitAfterDialog, false) then m.top.exitApp = true
         focusCurrent()

@@ -951,7 +951,8 @@ sub showEmptyState(addonCount as integer, failed as integer)
         body = body + L("Configuración desde el celular: ") + url
     end if
     emotion = "confused"
-    if syncError <> "" or failed > 0 then emotion = "nervous"
+    if failed > 0 then emotion = "nervous"
+    if syncError <> "" then emotion = Nuvio_ErrorReaction(err)
     m.top.findNode("emptyReaction").uri = "pkg:/images/rooster_" + emotion + ".png"
     m.emptyBody.text = body
     if url <> "" then m.emptyQr.uri = Net_QrUri(url)
