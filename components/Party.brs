@@ -439,7 +439,7 @@ sub Party_PanelRefresh()
         st.isHost = Party_IsHost()
         st.hostOnly = m.party.hostOnly
         st.maxMembers = m.party.maxMembers
-        st.inviteLink = "https://nuvio.tv/party/" + m.party.code
+        st.inviteLink = Config_NuvioWeb() + "/?party=" + m.party.code
         media = m.party.media
         if type(media) = "roAssociativeArray"
             st.mediaTitle = Str_Of(media.title)

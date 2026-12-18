@@ -43,11 +43,66 @@ sub Main()
     m.remote = []
     removed = Rs_SyncPlaylists()
     if removed.removed <> 1 or m.playlists.Count() <> 1 then print "FAIL removed account list or lost local list"
+    m.profileRows = [{id:"n9", remote:9, name:"Before", pin:false}]
+    m.url = Config_NuvioServer()
+    m.status = 200
+    edit = ProfileEdit_Save({kind:"icon", remote:9, avatarId:"avatar_rooster_happy"})
+    if not edit.ok or m.args.p_avatar_id <> "avatar_rooster_happy" or not m.args.p_avatar_url_provided then print "FAIL avatar patch"
+    if m.profileRows[0].avatar <> "fixture.png" then print "FAIL avatar readback"
+    edit = ProfileEdit_Save({kind:"profilePin", remote:9, draft:"1234", current:""})
+    if not edit.ok or not m.profileRows[0].pin or m.args.p_pin <> "1234" then print "FAIL set PIN"
+    m.status = 403
+    edit = ProfileEdit_Save({kind:"profileClearPin", remote:9, current:"1234"})
+    if edit.ok or not m.profileRows[0].pin then print "FAIL rejected PIN"
+    m.status = 200
+    edit = ProfileEdit_Save({kind:"refresh", remote:9})
+    if not edit.ok or m.profileRows[0].pin then print "FAIL lock refresh"
+    edit = ProfileEdit_Save({kind:"name", remote:1, name:"Wrong profile"})
+    if edit.ok then print "FAIL stale editor"
+    m.url = "https://foreign.invalid"
+    edit = ProfileEdit_Save({kind:"refresh", remote:9})
+    if edit.ok then print "FAIL wrong backend"
     print "Finished source scenarios"
 end sub
 function St_Integrations()
-    return {}
+    return {nuvioAccess:"fixture", nuvioUrl:m.url}
 end function
+function Config_NuvioServer()
+    return "https://backend.invalid"
+end function
+function St_ActiveProfile()
+    return m.profileRows[0]
+end function
+function St_Get(key, fallback)
+    return fallback
+end function
+function St_Profiles()
+    return m.profileRows
+end function
+function St_ProfileIndex(profiles, id)
+    return 0
+end function
+function ToInt(value, fallback)
+    if value = invalid then return fallback
+    return value
+end function
+function Nuvio_Ensure()
+    return true
+end function
+function Nuvio_Call(method, path, args)
+    m.args = args
+    return {code:m.status}
+end function
+function Nuvio_Rpc(name, args)
+    if name = "sync_pull_profile_locks" then return [{profile_index:9, pin_enabled:false}]
+    return [{profile_index:9, name:"After", avatar_id:"avatar_rooster_happy"}]
+end function
+function Nuvio_Avatars()
+    return {avatar_rooster_happy:"fixture.png"}
+end function
+sub St_Set(key, value)
+    if key = "profiles" then m.profileRows = value
+end sub
 function Cloud_Connected(integ)
     return []
 end function
@@ -92,7 +147,7 @@ function Bool_Of(b, fallback)
     return b
 end function
 """
-for file, name in [("MainScene","Source_Configured"),("MainScene","Source_Check"),
+for file, name in [("Account","ProfileEdit_Save"),("MainScene","Source_Configured"),("MainScene","Source_Check"),
                    ("LiveUi","Live_Host"),("RoosterSync","Rs_SyncPlaylists")]:
     source = (COMPONENTS / (file + ".brs")).read_text(encoding="utf8")
     CODE += re.search(r"(?ms)^(?:function|sub) " + name + r"\(.*?^end (?:function|sub)", source).group() + "\n"

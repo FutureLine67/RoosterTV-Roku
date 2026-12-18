@@ -234,7 +234,7 @@ sub startOpening()
     m.opening.content = item
     m.opening.observeField("state", "onOpeningState")
     m.openingTimer = m.top.createChild("Timer")
-    m.openingTimer.duration = 6
+    m.openingTimer.duration = 4
     m.openingTimer.observeField("fire", "stopOpening")
     m.openingTimer.control = "start"
     m.opening.control = "play"
@@ -416,12 +416,23 @@ end sub
 
 sub onPinCancel()
     m.lastAct = "onPinCancel"
+    if m.profilePinEdit <> invalid
+        m.profilePinEdit = invalid
+        m.pinPad.editPrompt = ""
+        m.pinPad.visible = false
+        focusCurrent()
+        return
+    end if
     if Live_PinCancel() then return
     Pin_Close()
 end sub
 
 sub onPinEntered()
     m.lastAct = "onPinEntered"
+    if m.profilePinEdit <> invalid
+        ProfileEdit_Pin(m.pinPad.pin)
+        return
+    end if
     if Live_PinEntered() then return
     if m.pinProfile = invalid or m.pinPad.pin = "" then return
     m.pinPad.working = true
@@ -939,6 +950,9 @@ sub showEmptyState(addonCount as integer, failed as integer)
         end if
         body = body + L("Configuración desde el celular: ") + url
     end if
+    emotion = "confused"
+    if syncError <> "" or failed > 0 then emotion = "nervous"
+    m.top.findNode("emptyReaction").uri = "pkg:/images/rooster_" + emotion + ".png"
     m.emptyBody.text = body
     if url <> "" then m.emptyQr.uri = Net_QrUri(url)
     m.emptyState.visible = true
@@ -1480,6 +1494,7 @@ sub onDeepLink()
     m.lastAct = "onDeepLink"
     info = m.top.deepLink
     if type(info) <> "roAssociativeArray" or Str_Any(info.contentId) = "" then return
+    stopOpening()
     m.pendingDeep = info
     Deep_Try()
 end sub
@@ -1593,9 +1608,13 @@ sub onKeyboardButton()
     handleKeyboard(m.kbKind, text, m.kbData)
 end sub
 
-sub showMessage(title as string, text as string)
+sub showMessage(title as string, text as string, reaction = "" as string)
     hideBusy()
-    Sheet_Open({ title: title, subtitle: text, items: [{ id: "ok", label: L("Aceptar") }] }, "message", invalid)
+    if reaction = ""
+        if CreateObject("roRegex", "(maintenance|503|mantenimiento)", "i").IsMatch(text) then reaction = "sleepy"
+        if CreateObject("roRegex", "(unexpected|inesperado)", "i").IsMatch(text) then reaction = "dizzy"
+    end if
+    Sheet_Open({ title: title, subtitle: text, reaction: reaction, items: [{ id: "ok", label: L("Aceptar") }] }, "message", invalid)
 end sub
 
 sub onMessageButton()
@@ -1911,9 +1930,11 @@ sub onLogoFound(event as object)
     m.hero.data = d
 end sub
 
-sub Update_Start()
+sub Update_Start(manual = false as boolean)
+    if m.updateTask <> invalid then return
+    m.updateManual = manual
     store = not CreateObject("roAppInfo").IsDev()
-    if store
+    if store and not manual
         cur = CreateObject("roAppInfo").GetVersion()
         prev = Str_Of(St_Get("lastVersion", ""))
         St_Set("lastVersion", cur)
@@ -1923,6 +1944,7 @@ sub Update_Start()
     m.updateTask.store = store
     m.updateTask.lang = Str_Of(m.global.uiLang)
     m.updateTask.seen = Str_Of(St_Get("updateSeen", ""))
+    if manual then m.updateTask.seen = ""
     m.updateTask.observeField("result", "onUpdateResult")
     m.updateTask.control = "RUN"
 end sub
@@ -1931,6 +1953,20 @@ sub onUpdateResult()
     m.lastAct = "onUpdateResult"
     r = m.updateTask.result
     m.updateTask = invalid
+    if m.updateManual
+        m.updateManual = false
+        if r.failed = true
+            showMessage("Updates", "Could not check for updates. Check your connection and try again.", "nervous")
+        else if Str_Of(r.version) = ""
+            showMessage("Updates", "No newer release was found.")
+        else
+            m.updateInfo = r
+            m.updatePrompt.info = r
+            m.updatePrompt.visible = true
+            m.updatePrompt.setFocus(true)
+        end if
+        return
+    end if
     if type(r) <> "roAssociativeArray" or Str_Of(r.version) = "" then return
     m.updateInfo = r
     m.updateTimer = CreateObject("roSGNode", "Timer")
@@ -2067,18 +2103,12 @@ sub onAmbientTimer()
     minutes = ToInt(St_Pref("ambientMinutes"), 5)
     if minutes < 1 then minutes = 1
     if m.ambientClock.TotalSeconds() < minutes * 60 then return
-    slides = Ambient_Slides()
-    if slides.Count() = 0
-        Ambient_Poke()
-        return
-    end if
     hideExpanded()
     if Bool_Of(m.heroTrailerOn, false)
         m.heroTrailerOn = false
         m.hero.trailer = {}
     end if
     Gif_Hide()
-    m.ambient.slides = slides
     m.ambient.active = true
 end sub
 
@@ -2089,79 +2119,6 @@ sub Ambient_Close()
     Ambient_Poke()
     focusCurrent()
 end sub
-
-function Ambient_Slides() as object
-    root = m.homeRows.content
-    groups = []
-    order = []
-    if root <> invalid
-        for i = 0 to root.getChildCount() - 1
-            row = root.getChild(i)
-            if not Cw_IsRow(row)
-                key = Home_RowKey(row)
-                cut = Instr(1, key, "#")
-                if cut > 0 then key = Left(key, cut - 1)
-                index = -1
-                for j = 0 to order.Count() - 1
-                    if order[j] = key then index = j
-                end for
-                if index < 0 and order.Count() < 3
-                    order.Push(key)
-                    groups.Push([])
-                    index = order.Count() - 1
-                end if
-                if index >= 0
-                    for k = 0 to row.getChildCount() - 1
-                        item = row.getChild(k)
-                        if groups[index].Count() < 10 and item.itemType <> "folder" and item.itemType <> "seeall" then groups[index].Push(item)
-                    end for
-                end if
-            end if
-        end for
-    end if
-    picked = []
-    seen = {}
-    for n = 0 to 9
-        for each g in groups
-            if n < g.Count() and picked.Count() < 30
-                item = g[n]
-                id = Str_Of(item.metaId)
-                if id = "" or not seen.DoesExist(id)
-                    seen[id] = true
-                    slide = Ambient_Slide(item)
-                    if slide <> invalid then picked.Push(slide)
-                end if
-            end if
-        end for
-    end for
-    for i = picked.Count() - 1 to 1 step -1
-        j = Rnd(i + 1) - 1
-        tmp = picked[i]
-        picked[i] = picked[j]
-        picked[j] = tmp
-    end for
-    return picked
-end function
-
-function Ambient_Slide(item as object) as dynamic
-    meta = invalid
-    if m.metaCache <> invalid then meta = m.metaCache[Str_Of(item.metaId)]
-    background = Str_Of(item.background)
-    if background = "" and meta <> invalid then background = Str_Of(meta.background)
-    if background = "" and Left(Str_Of(item.metaId), 2) = "tt" then background = Img_Background(item.metaId)
-    if background = "" then return invalid
-    logo = Str_Of(item.logo)
-    if meta <> invalid and Str_Of(meta.logo) <> "" then logo = meta.logo
-    if logo = "" and Left(Str_Of(item.metaId), 2) = "tt" then logo = Img_Logo(item.metaId)
-    if m.logoCache <> invalid and Str_Of(m.logoCache[item.metaId]) <> "" then logo = m.logoCache[item.metaId]
-    genres = []
-    if meta <> invalid and type(meta.genres) = "roArray"
-        for each g in meta.genres
-            if IsStr(g) and genres.Count() < 3 then genres.Push(g)
-        end for
-    end if
-    return { background: Img_Sized(Str_Of(background), "w1280"), logo: Img_Sized(Str_Of(logo), "w500"), title: Str_Of(item.title), genres: genres.Join("  •  ") }
-end function
 
 function Gif_Bind() as boolean
     if m.gifArt <> invalid then return true

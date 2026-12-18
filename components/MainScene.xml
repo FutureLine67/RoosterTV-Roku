@@ -81,6 +81,7 @@
                 <FloatFieldInterpolator key="[0.0, 0.5, 1.0]" keyValue="[1.0, 0.45, 1.0]" fieldToInterp="skeleton.opacity" />
             </Animation>
             <Group id="emptyState" visible="false">
+                <Poster id="emptyReaction" translation="[160,28]" width="150" height="150" loadDisplayMode="scaleToFit" />
                 <Label id="emptyTitle" translation="[160,200]" width="1100" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
                 <Label id="emptyBody" translation="[160,290]" width="1100" wrap="true" maxLines="12" font="font:MediumSystemFont" color="0xC9C9D6FF" />
                 <Poster id="emptyQr" translation="[1380,200]" width="400" height="400" loadDisplayMode="scaleToFit" />
@@ -154,6 +155,7 @@
                 vertFocusAnimationStyle="fixedFocus"
                 drawFocusFeedback="false"
                 focusBitmapBlendColor="0xFFFFFFFF" />
+            <Poster id="libraryReaction" visible="false" translation="[160,420]" width="180" height="180" uri="pkg:/images/rooster_sad.png" loadDisplayMode="scaleToFit" />
             <Label id="libraryEmpty" visible="false" translation="[160,620]" width="1500" wrap="true" font="font:MediumSystemFont" color="0x9A9AAAFF" text="Tu biblioteca está vacía. Abre cualquier título y elige Mi lista para guardarlo aquí." />
         </Group>
         <Group id="gifLayer" visible="false">

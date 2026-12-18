@@ -78,6 +78,7 @@ sub reset()
     m.failed = false
     m.keyIndex = 0
     m.heading.text = L("Ingresa tu PIN para entrar a") + " " + m.top.name + "."
+    if m.top.editPrompt <> "" then m.heading.text = m.top.editPrompt
     paint()
     paintSupport()
 end sub

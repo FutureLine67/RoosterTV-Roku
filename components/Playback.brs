@@ -1509,7 +1509,7 @@ sub onPlayerEvent()
             m.player.visible = false
             focusCurrent()
         end if
-        if not m.player.visible then showMessage(L("Error del reproductor"), Err_Text(e))
+        if not m.player.visible then showMessage(L("Error del reproductor"), Err_Text(e), "dizzy")
     end try
 end sub
 
@@ -2309,7 +2309,7 @@ sub Play_Fail(position as integer, text as string, allowDebridSkip = false as bo
         Toast_Show(L("Ninguna de las fuentes que se probaron funcionó. Elige otra."))
         return
     end if
-    showMessage(L("No se pudo reproducir"), text)
+    showMessage(L("No se pudo reproducir"), text, "shocked")
 end sub
 
 function Failover_Next(position as integer, forceAuto = false as boolean) as boolean

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component name="ProfilePin" extends="Group">
     <interface>
+        <field id="editPrompt" type="string" onChange="reset" />
         <field id="name" type="string" onChange="reset" />
         <field id="error" type="string" onChange="onError" />
         <field id="working" type="boolean" onChange="paintSupport" />

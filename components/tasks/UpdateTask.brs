@@ -12,9 +12,9 @@ end sub
 
 function Upd_Check() as object
     res = Upd_Get("https://api.github.com/repos/" + Upd_Repo() + "/releases?per_page=10")
-    if res.code <> 200 then return {}
+    if res.code <> 200 then return { failed: true }
     list = ParseJson(res.body)
-    if type(list) <> "roArray" then return {}
+    if type(list) <> "roArray" then return { failed: true }
     best = invalid
     bestParts = invalid
     for each rel in list

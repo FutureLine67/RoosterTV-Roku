@@ -17,6 +17,7 @@ sub renderMenu(focus as dynamic)
         subtitle: Str_Of(cfg.subtitle)
         items: cfg.items
         details: cfg.details
+        previews: cfg.previews
         poster: Str_Of(cfg.poster)
         backdrop: Str_Of(cfg.backdrop)
         focus: index
@@ -119,6 +120,14 @@ function buildMenu(id as string, data as object) as object
     if id = "catalogs" then return menuCatalogs()
     if id = "catalog" then return menuCatalog(data)
     if id = "profiles" then return menuProfiles()
+    if id = "profileSettings" then return ProfileEdit_Menu()
+    if id = "profileIcons" then return ProfileEdit_Icons()
+    if id = "profileUpload"
+        remote = ToInt(St_ActiveProfile().remote, 0)
+        menu = menuOf("Upload on your phone", "https://roostertv.nolanslab.cc/account/#avatar-" + remote.ToStr())
+        addEntry(menu, "Refresh profile", "Open the link, sign in and save your picture first.", { act: "profileRefresh" })
+        return menu
+    end if
     if id = "profile" then return menuProfile(data)
     if id = "appearance" then return menuAppearance()
     if id = "about" then return menuAbout()
@@ -261,6 +270,10 @@ function menuProfile(data as object) as object
     p = profiles[idx]
     menu = menuOf(p.name, "")
     addEntry(menu, L("Usar este perfil"), "", { act: "useProfile", id: p.id })
+    if ToInt(p.remote, 0) > 0 and St_Integrations().nuvioAccess <> ""
+        if p.id = St_ActiveProfile().id then addEntry(menu, "Profile Settings", "Edit your active profile.", { go: "profileSettings" })
+        return menu
+    end if
     addEntry(menu, L("Cambiar nombre"), "", { act: "kbRenameProfile" })
     addEntry(menu, L("Eliminar perfil"), L("Borra su historial y preferencias."), { act: "deleteProfile" })
     return menu
@@ -380,6 +393,20 @@ sub runAction(a as object)
     else if act = "source"
         if Live_Row(a.row) then return
         if Conn_Row(a.row) then return
+    else if act = "profileRefresh"
+        ProfileEdit_Request({ kind: "refresh" })
+    else if act = "profileIcon"
+        ProfileEdit_Request({ kind: "icon", avatarId: a.avatarId })
+    else if act = "profileRename"
+        showKeyboard("profileRename", "Display name", St_ActiveProfile().name, { pid: St_ActiveProfile().id })
+    else if act = "profilePin" or act = "profileClearPin"
+        m.profilePinEdit = { kind: act, pid: St_ActiveProfile().id, current: "", draft: "" }
+        m.pinPad.error = ""
+        m.pinPad.working = false
+        m.pinPad.editPrompt = "Enter a new PIN"
+        if St_ActiveProfile().pin = true or act = "profileClearPin" then m.pinPad.editPrompt = "Enter your current PIN"
+        m.pinPad.visible = true
+        m.pinPad.setFocus(true)
     else if act = "kbAddon"
         showKeyboard("addon", L("Dirección del addon"), "https://", {})
     else if act = "switchProfile"
@@ -549,9 +576,93 @@ sub handleKeyboard(kind as string, text as string, data as object)
             refreshMenu()
             refreshSettings()
         end if
+    else if kind = "profileRename"
+        if St_ActiveProfile().id = data.pid then ProfileEdit_Request({ kind: "name", name: Left(text, 32) })
     else if kind = "renameProfile"
         St_RenameProfile(Str_Of(data.id), text)
         applyTheme()
         refreshMenu()
     end if
+end sub
+
+function ProfileEdit_Menu() as object
+    p = St_ActiveProfile()
+    menu = menuOf("Profile Settings", p.name)
+    menu.poster = Str_Of(p.avatar)
+    addEntry(menu, "Display name", p.name, { act: "profileRename" })
+    addEntry(menu, "Choose icon", "Browse the RoosterTV avatar catalog.", { go: "profileIcons" })
+    addEntry(menu, "Upload a picture", "Use your phone and RoosterTV account.", { go: "profileUpload" })
+    addEntry(menu, "Refresh profile", "Load the latest icon and name from your account.", { act: "profileRefresh" })
+    addEntry(menu, "Set or change PIN", "Use four digits.", { act: "profilePin" })
+    if p.pin = true then addEntry(menu, "Remove PIN", "Confirm your current PIN.", { act: "profileClearPin" })
+    return menu
+end function
+
+function ProfileEdit_Icons() as object
+    catalog = St_Get("roosterCatalog", {})
+    menu = menuOf("Choose icon", "Press OK to save to your active profile.")
+    menu.previews = []
+    for each id in catalog
+        label = id.Replace("avatar_", "").Replace("_", " ")
+        addEntry(menu, label, "Save this icon", { act: "profileIcon", avatarId: id })
+        menu.previews.Push(catalog[id])
+    end for
+    if menu.previews.Count() > 0 then menu.poster = menu.previews[0]
+    addEntry(menu, "Remove picture", "Use your profile color instead.", { act: "profileIcon", avatarId: "" })
+    menu.previews.Push("")
+    return menu
+end function
+
+sub ProfileEdit_Pin(pin as string)
+    edit = m.profilePinEdit
+    if edit.pid <> St_ActiveProfile().id then return
+    if m.pinPad.editPrompt = "Enter your current PIN"
+        edit.current = pin
+        if edit.kind <> "profileClearPin"
+            m.pinPad.editPrompt = "Enter a new PIN"
+            return
+        end if
+    else if edit.draft = ""
+        edit.draft = pin
+        m.pinPad.editPrompt = "Confirm the new PIN"
+        return
+    else if pin <> edit.draft
+        edit.draft = ""
+        m.pinPad.editPrompt = "Enter a new PIN"
+        m.pinPad.error = "PINs do not match. Try again."
+        return
+    end if
+    m.profilePinEdit = invalid
+    m.pinPad.editPrompt = ""
+    m.pinPad.visible = false
+    ProfileEdit_Request(edit)
+end sub
+
+sub ProfileEdit_Request(params as object)
+    if m.profileEditTask <> invalid then return
+    params.remote = ToInt(St_ActiveProfile().remote, 0)
+    if params.remote < 1 then return
+    showBusy("Syncing profile…")
+    m.profileEditTask = CreateObject("roSGNode", "AccountTask")
+    m.profileEditTask.mode = "profileEdit"
+    m.profileEditTask.params = params
+    m.profileEditTask.observeField("result", "onProfileEditResult")
+    m.profileEditTask.control = "RUN"
+end sub
+
+sub onProfileEditResult()
+    result = m.profileEditTask.result
+    m.profileEditTask = invalid
+    hideBusy()
+    if not Bool_Of(result.ok, false)
+        showMessage("Could not sync your profile", "Check your connection and current PIN, then try again.")
+        return
+    end if
+    if m.stack.Count() > 0
+        if m.stack.Peek().id = "profileIcons" or m.stack.Peek().id = "profileUpload" then closeMenu()
+    end if
+    applyTheme()
+    refreshMenu()
+    refreshSettings()
+    focusCurrent()
 end sub

@@ -284,6 +284,12 @@ sub onReload()
 end sub
 
 sub Live_Load(force as boolean)
+    ' Coalesce repeated refreshes while importing the current profile.
+    if force and m.loading and m.loadTask <> invalid and m.loadedPid = Str_Of(St_ActiveProfile().id)
+        m.refreshQueued = true
+        return
+    end if
+    m.refreshQueued = false
     Dbg_Log("live load" + Dbg_Mem())
     m.loading = true
     m.loadedPid = Str_Of(St_ActiveProfile().id)
@@ -331,6 +337,7 @@ sub onCatsDone(event as object)
     if m.loadTask = invalid or not task.isSameNode(m.loadTask) then return
     task.unobserveField("result")
     m.loading = false
+    if Live_RunQueuedRefresh() then return
     r = task.result
     m.cats = []
     if type(r) = "roAssociativeArray" and type(r.cats) = "roArray" then m.cats = r.cats
@@ -385,6 +392,7 @@ sub onGroupDone(event as object)
     task = event.getRoSGNode()
     if m.loadTask = invalid or not task.isSameNode(m.loadTask) then return
     m.loading = false
+    if Live_RunQueuedRefresh() then return
     if m.all.Count() = 0 then m.loaded = true
 end sub
 
@@ -471,11 +479,19 @@ sub onEpgDone(event as object)
     Perf_Log("onEpgDone", pt)
 end sub
 
+function Live_RunQueuedRefresh() as boolean
+    if not Bool_Of(m.refreshQueued, false) then return false
+    m.loaded = false
+    Live_Load(true)
+    return true
+end function
+
 sub onEpgDone_Run(event as object)
     task = event.getRoSGNode()
     if m.loadTask = invalid or not task.isSameNode(m.loadTask) then return
     m.loadTask = invalid
     m.epgLoading = false
+    if Live_RunQueuedRefresh() then return
     m.epgReady = true
     m.epgText = ""
     r = task.result

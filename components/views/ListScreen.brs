@@ -23,6 +23,7 @@ sub render()
     m.subtitleLabel.text = textOf(cfg.subtitle)
     m.backdrop.uri = textOf(cfg.backdrop)
 
+    m.previews = cfg.previews
     posterUri = textOf(cfg.poster)
     if posterUri <> ""
         m.poster.uri = posterUri
@@ -82,6 +83,9 @@ end sub
 sub showDetail(index as integer)
     text = ""
     if index >= 0 and index < m.details.Count() then text = textOf(m.details[index])
+    if type(m.previews) = "roArray" and index >= 0 and index < m.previews.Count()
+        m.poster.uri = m.previews[index]
+    end if
     m.detail.text = text
     m.divider.visible = text <> ""
 end sub

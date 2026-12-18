@@ -28,6 +28,7 @@ sub showPage(name as string)
         buildLibrary()
     else if name = "folder"
         m.libraryRows.visible = true
+        m.top.findNode("libraryReaction").visible = false
         m.libraryEmpty.visible = false
         m.hero.visible = true
         showHeroFor(getRowItem(m.libraryRows, [0, 0]))
@@ -559,6 +560,7 @@ sub buildLibrary()
     hasItems = root.getChildCount() > 0
     m.libraryRows.visible = hasItems
     m.libraryEmpty.text = L("Tu biblioteca está vacía. Abre cualquier título y elige Mi lista para guardarlo aquí.")
+    m.top.findNode("libraryReaction").visible = not hasItems
     m.libraryEmpty.visible = not hasItems
     m.hero.visible = hasItems
     if hasItems then showHeroFor(getRowItem(m.libraryRows, m.libraryRows.jumpToRowItem))

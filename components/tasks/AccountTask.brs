@@ -70,6 +70,9 @@ sub execute()
     else if mode = "srvRefresh"
         Srv_Refresh(Str_Of(p.id))
         result = { ok: true }
+    else if mode = "profileEdit"
+        result = ProfileEdit_Save(p)
+        m.top.params = {}
     else if mode = "verifyPin"
         result = Nuvio_VerifyPin(ToInt(p.remote, 0), Str_Of(p.pin))
     else if mode = "nuvioPush"

@@ -159,6 +159,9 @@ sub render()
     m.global.setField("uiAct", "ActionSheet.render")
     cfg = m.top.config
     if cfg = invalid then return
+    image = m.top.findNode("reaction")
+    image.visible = Sheet_Str(cfg.reaction) <> ""
+    if image.visible then image.uri = "pkg:/images/rooster_" + cfg.reaction + ".png"
     m.items = []
     if type(cfg.items) = "roArray" then m.items = cfg.items
     m.tv = Sheet_Str(cfg.style) = "tv"

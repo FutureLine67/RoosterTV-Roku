@@ -295,6 +295,7 @@ function Nuvio_Sync() as object
     profiles = []
     usesPrimary = {}
     avatars = Nuvio_Avatars()
+    if avatars.Count() > 0 then St_Set("roosterCatalog", avatars)
     for each row in rows
         if type(row) = "roAssociativeArray"
             index = ToInt(row.profile_index, ToInt(row.id, 0))
@@ -400,12 +401,7 @@ function Nuvio_Avatars() as object
     out = {}
     rows = Nuvio_Rpc("get_avatar_catalog", {})
     if type(rows) <> "roArray" then return out
-    integ = St_Integrations()
-    base = Str_Of(integ.nuvioAvatarBase)
-    if base = "" then base = integ.nuvioUrl + "/storage/v1/object/public/avatars"
-    while Right(base, 1) = "/"
-        base = Left(base, Len(base) - 1)
-    end while
+    base = Config_NuvioServer() + "/storage/v1/object/public/avatars"
     for each row in rows
         if type(row) = "roAssociativeArray"
             id = Str_Any(row.id)
@@ -1947,4 +1943,68 @@ function Nuvio_ProgressRefresh() as object
     Nuvio_PullWatched(p.id, index)
     Nuvio_NextUp(p.id)
     return { ok: true }
+end function
+
+function ProfileEdit_Save(p as object) as object
+    failed = { ok: false }
+    if not Nuvio_Ensure() or St_Integrations().nuvioAccess = "" then return failed
+    if St_Integrations().nuvioUrl <> Config_NuvioServer() then return failed
+    if ToInt(St_ActiveProfile().remote, 0) <> p.remote then return failed
+    args = { p_profile_id: p.remote }
+    rpc = "sync_patch_profile"
+    if p.kind = "name"
+        args.p_name = p.name
+    else if p.kind = "icon"
+        args.p_avatar_id = p.avatarId
+        args.p_avatar_id_provided = true
+        args.p_avatar_url_provided = true
+    else if p.kind = "profilePin" or p.kind = "profileClearPin"
+        rpc = "clear_profile_pin"
+        if p.current <> "" then args.p_current_pin = p.current
+        if p.kind = "profilePin"
+            rpc = "set_profile_pin"
+            args.p_pin = p.draft
+        end if
+    else if p.kind <> "refresh"
+        return failed
+    end if
+    if p.kind <> "refresh"
+        res = Nuvio_Call("POST", "/rest/v1/rpc/" + rpc, args)
+        if res.code < 200 or res.code >= 300 then return failed
+        ' Persist lock changes even if the subsequent profile reload goes offline.
+        if p.kind = "profilePin" or p.kind = "profileClearPin"
+            profiles = St_Profiles()
+            idx = St_ProfileIndex(profiles, St_ActiveProfile().id)
+            if idx < 0 then return failed
+            if ToInt(profiles[idx].remote, 0) <> p.remote then return failed
+            profiles[idx].pin = (p.kind = "profilePin")
+            St_Set("profiles", profiles)
+            return { ok: true }
+        end if
+    end if
+    locks = invalid
+    if p.kind = "refresh" then locks = Nuvio_Rpc("sync_pull_profile_locks", {})
+    rows = Nuvio_Rpc("sync_pull_profiles", {})
+    if type(rows) <> "roArray" then return failed
+    catalog = Nuvio_Avatars()
+    if catalog.Count() > 0 then St_Set("roosterCatalog", catalog) else catalog = St_Get("roosterCatalog", {})
+    for each row in rows
+        if ToInt(row.profile_index, 0) = p.remote
+            profiles = St_Profiles()
+            idx = St_ProfileIndex(profiles, St_ActiveProfile().id)
+            if idx < 0 then return failed
+            if ToInt(profiles[idx].remote, 0) <> p.remote then return failed
+            profiles[idx].name = Str_Of(row.name)
+            profiles[idx].avatar = Str_Of(row.avatar_url)
+            if profiles[idx].avatar = "" and Str_Of(row.avatar_id) <> "" then profiles[idx].avatar = Str_Of(catalog[row.avatar_id])
+            if type(locks) = "roArray"
+                for each lock in locks
+                    if ToInt(lock.profile_index, 0) = p.remote then profiles[idx].pin = (lock.pin_enabled = true)
+                end for
+            end if
+            St_Set("profiles", profiles)
+            return { ok: true }
+        end if
+    end for
+    return failed
 end function

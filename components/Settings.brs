@@ -154,7 +154,10 @@ function Settings_Model() as object
     logged = integ.nuvioAccess <> ""
 
     account = { id: "account", label: L("Cuenta"), subtitle: L("Estado de la cuenta y sincronización"), rows: [] }
+    account.rows.Push(Set_Row("checkUpdates", "Check for Updates", "Check the latest Roku release.", App_Version()))
     if logged
+        account.rows.Push(Set_Header("Profile & Sync"))
+        if ToInt(profile.remote, 0) > 0 then account.rows.Push(Set_Row("profileSettings", "Profile Settings", "Change your name, PIN or icon.", profile.name))
         email = integ.nuvioEmail
         if email = "" then email = L("Sesión iniciada")
         account.rows.Push(Set_Info("nuvioUser", L("Cuenta de RoosterTV"), L("Conectada."), email))
@@ -194,7 +197,7 @@ function Settings_Model() as object
 
     appearance.rows.Push(Set_Header(L("Modo ambiente")))
     ambientOn = Bool_Of(Set_Pref(prefs, defaults, "ambientOn"), false)
-    appearance.rows.Push(Set_Toggle("ambientOn", L("Modo ambiente"), L("Si no tocas el control por un rato, muestra fondos de tus catálogos en pantalla completa. Cualquier botón lo cierra."), ambientOn))
+    appearance.rows.Push(Set_Toggle("ambientOn", L("Modo ambiente"), "Dim the screen and show a faint RoosterTV logo when idle.", ambientOn))
     if ambientOn then appearance.rows.Push(Set_Row("ambientMinutes", L("Empezar después de"), L("El protector de pantalla de tu Roku puede aparecer antes si su tiempo es menor."), Set_Minutes(ToInt(Set_Pref(prefs, defaults, "ambientMinutes"), 5))))
 
     layout = { id: "layout", label: L("Diseño"), subtitle: L("Estructura de inicio y estilos de pósteres"), rows: [] }
@@ -586,7 +589,11 @@ sub onSettingsEvent()
         refreshSettings()
         return
     end if
-    if row = "nuvioLogin"
+    if row = "profileSettings"
+        openMenu("profileSettings", {})
+    else if row = "checkUpdates"
+        Update_Start(true)
+    else if row = "nuvioLogin"
         Auth_Open("settings")
     else if row = "nuvioEmailHelp" or row = "nuvioServer" or row = "phone"
         openMenu("phone", {})
