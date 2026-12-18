@@ -124,7 +124,7 @@ function buildMenu(id as string, data as object) as object
     if id = "profileIcons" then return ProfileEdit_Icons()
     if id = "profileUpload"
         remote = ToInt(St_ActiveProfile().remote, 0)
-        menu = menuOf("Upload on your phone", "https://roostertv.nolanslab.cc/account/#avatar-" + remote.ToStr())
+        menu = menuOf("Upload on your phone", "https://roostertv.app/account/#avatar-" + remote.ToStr())
         addEntry(menu, "Refresh profile", "Open the link, sign in and save your picture first.", { act: "profileRefresh" })
         return menu
     end if

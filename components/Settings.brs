@@ -481,7 +481,7 @@ function Settings_Model() as object
     if App_Lite() then verText = verText + " · Lite"
     about.rows.Push(Set_Info("nuvioCredit", "Built on Nuvio", "Special thanks to NuvioMedia, Tapframe and the Nuvio community.", "nuvio.tv"))
     about.rows.Push(Set_Info("rokuCredit", "Roku project", "Based on github.com/Esmequiinn/NuvioTVSmart-Roku.", "Esmequiinn"))
-    about.rows.Push(Set_Info("maintainer", "About Me", "I maintain RoosterTV. See roostertv.nolanslab.cc/about.html for credits.", "FutureLine67"))
+    about.rows.Push(Set_Info("maintainer", "About Me", "I maintain RoosterTV. See roostertv.app/about.html for credits.", "FutureLine67"))
     about.rows.Push(Set_Info("version", L("RoosterTV para Roku"), L("Cliente RoosterTV para Roku"), verText))
     about.rows.Push(Set_Info("license", L("Licencia"), L("Basado en Nuvio, licencia GPL-3.0."), "GPL-3.0"))
     dev = Set_DeviceInfo()

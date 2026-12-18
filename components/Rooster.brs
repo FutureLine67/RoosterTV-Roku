@@ -450,5 +450,5 @@ function Rs_GameWhen(g as object) as string
 end function
 
 function Rs_SignInHint() as string
-    return Config_NuvioWeb() + "/tv-login"
+    return Config_RoosterPortal() + "/link"
 end function

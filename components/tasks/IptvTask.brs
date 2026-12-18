@@ -34,7 +34,7 @@ sub execute()
         return
     end if
     if mode = "localStations"
-        path = "https://roostertv-app.nolanslab.cc/api/local-channels?profile=" + p.profile.ToStr()
+        path = "https://webapp.roostertv.app/api/local-channels?profile=" + p.profile.ToStr()
         headers = { Authorization: "Bearer " + Str_Of(St_Integrations().nuvioAccess) }
         if p.zip = ""
             r = Http_Request("GET", path, headers, invalid, 20000)
@@ -50,7 +50,7 @@ sub execute()
             m.top.result = { ok: false }
             return
         end if
-        answer = Http_Request("POST", "https://roostertv.nolanslab.cc/api/feedback", { Authorization: "Bearer " + access, "Content-Type": "application/json" }, p, 15000)
+        answer = Http_Request("POST", "https://api.roostertv.app/api/feedback", { Authorization: "Bearer " + access, "Content-Type": "application/json" }, p, 15000)
         m.top.result = { ok: answer.code = 202 }
         return
     end if

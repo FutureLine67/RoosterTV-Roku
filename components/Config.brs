@@ -5,11 +5,11 @@
 ' reads its catalog through the RoosterTV backend.
 
 function Config_NuvioServer() as string
-    return "https://roostertv-api.nolanslab.cc"
+    return "https://api.roostertv.app"
 end function
 
 function Config_NuvioWeb() as string
-    return "https://roostertv-app.nolanslab.cc"
+    return "https://webapp.roostertv.app"
 end function
 
 function Config_NuvioKey() as string
@@ -17,7 +17,7 @@ function Config_NuvioKey() as string
 end function
 
 function Config_RoosterPortal() as string
-    return "https://roostertv.nolanslab.cc"
+    return "https://roostertv.app"
 end function
 
 function Config_Brand() as string

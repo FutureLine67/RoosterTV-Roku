@@ -193,12 +193,12 @@ function Nuvio_QrStart() as object
     if not Nuvio_Anonymous() then return { ok: false, error: L("El servidor no permitió iniciar la sesión del televisor.") }
     nonce = Nuvio_Nonce()
     headers = { apikey: integ.nuvioKey, Authorization: "Bearer " + m.anonAccess }
-    body = { p_device_nonce: nonce, p_redirect_base_url: Config_NuvioWeb() + "/link", p_device_type: "tv", p_device_name: "Roku" }
+    body = { p_device_nonce: nonce, p_redirect_base_url: Config_RoosterPortal() + "/link", p_device_type: "tv", p_device_name: "Roku" }
     r = Http_Request("POST", integ.nuvioUrl + "/rest/v1/rpc/start_device_login_session", headers, body, 15000)
     row = invalid
     if type(r.json) = "roArray" and r.json.Count() > 0 then row = r.json[0]
     if type(row) <> "roAssociativeArray"
-        body = { p_device_nonce: nonce, p_redirect_base_url: Config_NuvioWeb() + "/tv-login", p_device_name: "Roku" }
+        body = { p_device_nonce: nonce, p_redirect_base_url: Config_RoosterPortal() + "/link", p_device_name: "Roku" }
         r = Http_Request("POST", integ.nuvioUrl + "/rest/v1/rpc/start_tv_login_session", headers, body, 15000)
         if type(r.json) = "roArray" and r.json.Count() > 0 then row = r.json[0]
         if type(r.json) = "roAssociativeArray" then row = r.json

@@ -186,7 +186,10 @@ function Rs_PrefScope() as string
     if subject = "" then return ""
     digest = CreateObject("roEVPDigest")
     digest.Setup("sha256")
-    bytes.FromAsciiString(Rs_Base() + "|" + subject + "|" + Rs_ProfileIndex().ToStr())
+    scopeBase = Rs_Base()
+    ' Stable local preference namespace, never a network target.
+    if scopeBase = "https://api.roostertv.app" then scopeBase = "https://roostertv-api.nolanslab.cc"
+    bytes.FromAsciiString(scopeBase + "|" + subject + "|" + Rs_ProfileIndex().ToStr())
     return digest.Process(bytes)
 end function
 
