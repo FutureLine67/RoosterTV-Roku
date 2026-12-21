@@ -102,7 +102,7 @@ end function
 function buildMenu(id as string, data as object) as object
     if Left(id, 5) = "cloud" then return Cloud_Menu(id, data)
     if id = "addSource"
-        menu = menuOf("Add a source", L("Contenido y descubrimiento"))
+        menu = menuOf("Add Source", "Choose a source to start watching.")
         addEntry(menu, "IPTV · M3U", L("Lista M3U"), { act: "source", row: "liveAdd:m3u" })
         addEntry(menu, "IPTV · Xtream", L("Cuenta Xtream"), { act: "source", row: "liveAdd:xtream" })
         addEntry(menu, "Add-on", L("Dirección del addon"), { act: "kbAddon" })
@@ -111,6 +111,7 @@ function buildMenu(id as string, data as object) as object
         end for
         if not Rs_SignedIn() then addEntry(menu, L("Iniciar sesión en RoosterTV"), "QR", { act: "source", row: "rstvSignIn" })
         addEntry(menu, L("Configurar desde el celular"), Net_ServerUrl(), { go: "phone" })
+        if Bool_Of(data.onboarding, false) then addEntry(menu, "Skip for now", "", { act: "back" })
         return menu
     end if
     if id = "settings" then return menuSettings()

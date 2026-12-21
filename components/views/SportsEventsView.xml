@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="SportsEventsView" extends="Group">
+  <interface>
+    <field id="config" type="assocarray" onChange="render" />
+    <field id="chosen" type="string" alwaysNotify="true" />
+    <field id="closed" type="boolean" alwaysNotify="true" />
+    <field id="navRequested" type="boolean" alwaysNotify="true" />
+    <field id="focusIndex" type="integer" value="0" />
+    <field id="focusId" type="string" />
+    <field id="watchRequested" type="string" alwaysNotify="true" />
+    <field id="refreshRequested" type="boolean" alwaysNotify="true" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/CalendarDates.brs" />
+  <script type="text/brightscript" uri="pkg:/components/views/SportsEventsView.brs" />
+  <children>
+    <Timer id="holdTimer" duration="0.65" repeat="false" />
+    <Timer id="clockTimer" duration="60" repeat="true" />
+    <Timer id="pollTimer" duration="10" repeat="true" />
+    <Rectangle translation="[144,0]" width="1776" height="1080" color="0x17181CFF" />
+    <Group id="tabs" translation="[228,44]" />
+    <Label id="clock" translation="[1732,44]" width="170" height="64" vertAlign="center" font="font:MediumBoldSystemFont" />
+    <Group translation="[220,132]" clippingRect="[0,0,1616,64]">
+      <Group id="days" translation="[-36,0]" />
+    </Group>
+    <Group id="sports" translation="[228,220]" />
+    <Group id="edit" translation="[228,310]" />
+    <Label id="status" translation="[236,396]" width="1592" height="52" color="0x9FA3AEFF" font="font:SmallSystemFont" />
+    <Group id="viewport" translation="[228,468]" clippingRect="[0,0,1600,524]">
+      <Group id="headers" />
+      <Group id="games" />
+    </Group>
+    <Group id="footer" translation="[228,998]" />
+    <Label id="hint" translation="[228,1054]" width="1600" height="24" text="OK: game info  ·  Hold OK: watch it" color="0x8E929FFF" font="font:SmallestSystemFont" />
+  </children>
+</component>

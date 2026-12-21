@@ -6,6 +6,153 @@ sub execute()
     mode = m.top.mode
     p = m.top.params
     if p = invalid then p = {}
+    if mode="liveHistory"
+        result=LiveHistory_Run(p)
+        result.profile=p.profile : result.scope=p.scope
+        m.top.result=result
+        return
+    end if
+    if mode="localDiscovery"
+        m.top.result=LocalDiscovery_Run(p)
+        return
+    end if
+    if mode = "sportsEventFeed"
+        m.top.result = Rs_EventFeed(p.league, p.stamp)
+        return
+    end if
+    if mode = "sportsEvents"
+        m.top.result = Rs_EventDay(p.league, p.day)
+        return
+    end if
+    if mode="sportsMyTable"
+        result=Rs_Standings(p.league)
+        m.top.result={rows:MySports_Context(result.groups,p.game),error:result.error}
+        return
+    end if
+    if mode = "sportsTables"
+        m.top.result = Rs_Standings(p.league)
+        return
+    end if
+    if mode = "sportsFollows" or mode = "sportsEventFollows"
+        m.top.result = { teams: Rs_SportsTeams() }
+        return
+    else if mode = "sportsPick"
+        m.top.result = { teams: Rs_LeagueTeams(p.league.id, p.page) }
+        return
+    else if mode = "sportsToggle"
+        if p.profile <> Iptv_Pid() or p.scope <> Rs_PrefScope()
+            m.top.result = { ok: false, error: "Profile changed." }
+        else
+            m.top.result = Rs_SportsToggle(p.team)
+        end if
+        return
+    end if
+    if mode = "sportsGames"
+        sport=Str_Of(p.sport)
+        if sport="" then sport="all"
+        result=MySports_Load(Rs_SportsTeams(),Rs_EventCatalog(),ToInt(p.page,0),CreateObject("roDateTime").AsSeconds(),sport,ToInt(p.schedulePage,0))
+        result.profile=p.profile
+        m.top.result=result
+        return
+    end if
+    if mode="calendarPreferences" or mode="calendarEdit"
+        if mode="calendarEdit" then result=CalPrefs_Edit(p) else result=CalPrefs_Read(p)
+        if result.ok then result={ok:true,preferences:result.preferences}
+        result.profile=p.profile : result.scope=p.scope
+        m.top.result=result
+        return
+    end if
+    if mode = "calendarAiring"
+        result = Cal_MazeAiring(p.day,"US")
+        result.profile = p.profile : result.scope = p.scope : result.day = p.day
+        m.top.result = result
+        return
+    end if
+    if mode = "calendarEpisodes" or mode = "calendarSports"
+        if mode = "calendarSports" then result = Cal_SportsSchedule(p.seed, CreateObject("roDateTime").AsSeconds()) else result = Cal_MazeSchedule(p.seed, CreateObject("roDateTime").AsSeconds())
+        result.profile = p.profile
+        result.scope = p.scope
+        result.id = p.seed.id
+        result.kind = p.seed.type
+        m.top.result = result
+        return
+    end if
+    if mode = "calendarCandidates"
+        hits = Vod_FindByTitle(Str_Of(p.name), Str_Of(p.kind), "")
+        rows = []
+        for each hit in hits
+            if rows.Count() >= 5 then exit for
+            rows.Push({id:hit.ref, name:hit.name, poster:hit.logo})
+        end for
+        m.top.result = {rows:rows, profile:p.profile, scope:p.scope}
+        return
+    end if
+    if mode = "calendar"
+        entries = []
+        follows = []
+        sportTeams=[]
+        for each reminder in Iptv_Reminders()
+            entries.Push({ title: Str_Of(reminder.t), channel: Str_Of(reminder.ch), time: ToInt(reminder.a, 0), key: Str_Of(reminder.k) })
+        end for
+        warning = ""
+        preferences={ok:true,follows:[],hidden:[],hideSpoilers:true,hideWatched:false}
+        if Rs_SignedIn()
+            setup = Rs_SetupGet()
+            if setup.ok
+                preferences=CalPrefs_State(setup.data,Rs_ProfileIndex())
+                if not preferences.ok then warning=preferences.error : preferences={ok:true,follows:[],hidden:[],hideSpoilers:true,hideWatched:false}
+                for each slot in Rs_SportsSlots(Rs_ProfileIndex())
+                    if setup.data.DoesExist(slot)
+                        parsed=Rs_TeamsOf(setup.data[slot])
+                        if parsed.Count()>0 then sportTeams=parsed : exit for
+                    end if
+                end for
+                for each slot in ["calendar_plans", "calendar_follows"]
+                    rows = Rs_UnwrapArray(setup.data[Rs_SetupName(slot)])
+                    if slot = "calendar_follows" and type(rows) = "roArray" then follows = rows
+                    if type(rows) = "roArray"
+                        for each row in rows
+                            if type(row) = "roAssociativeArray"
+                                if slot = "calendar_plans"
+                                    entries.Push({ title: Str_Of(row.title), channel: Str_Of(row.net), time: CalendarSeconds(row.air), key: "" })
+                                else if row.type = "airing"
+                                    entries.Push(CalendarAiringEntry(row))
+                                end if
+                            end if
+                        end for
+                    end if
+                end for
+            else
+                warning = Str_Of(setup.error)
+            end if
+        end if
+        if not Rs_SignedIn()
+            sportTeams=St_Get("guestSports_"+Iptv_Pid(),[])
+            read=CalPrefs_Read(p)
+            if read.ok
+                preferences=read.preferences : follows=preferences.follows
+                for each row in follows
+                    if row.type="airing" then entries.Push(CalendarAiringEntry(row))
+                end for
+            else
+                warning=Str_Of(read.error)
+            end if
+        end if
+        entries.SortBy("time")
+        targets = Cal_Targets(CalPrefs_Filter(follows,preferences.hidden),CalPrefs_Filter(St_Library(),preferences.hidden),CalPrefs_Filter(St_Progress(),preferences.hidden),CreateObject("roDateTime").AsSeconds())
+        sportTargets=Cal_SportTargets(sportTeams,Rs_EventCatalog())
+        combined=[]
+        count=targets.Count()
+        if sportTargets.Count()>count then count=sportTargets.Count()
+        for index=0 to count-1
+            if index<sportTargets.Count() then combined.Push(sportTargets[index])
+            if index<targets.Count() then combined.Push(targets[index])
+        end for
+        if type(p.seen)="roAssociativeArray" then history={ok:true,state:p.seen} else history=CalSeen_Read(p)
+        if not history.ok then warning=warning+" Watch history could not load. Later episode details stay hidden until you refresh."
+        m.top.result = { entries: entries, targets: combined, preferences:preferences, seen:history.state, warning: warning, profile: p.profile,scope:p.scope }
+        return
+    end if
     if mode = "sourceCheck" or mode = "addPlaylist" or mode = "removePlaylist" or mode = "togglePlaylist"
         if not Rs_SignedIn()
             m.top.result = { ok: false }
@@ -106,7 +253,7 @@ sub execute()
         guide = Iptv_Guide(ids, shift)
         none = []
         keys = p.keys
-        if App_Lite() and type(keys) = "roAssociativeArray" and keys.Count() > 0
+        if (App_Lite() or Bool_Of(p.categoryOnly,false)) and type(keys) = "roAssociativeArray" and keys.Count() > 0
             reqs = []
             for each id in ids
                 if id <> "" and not guide.DoesExist(LCase(id)) and keys.DoesExist(id) then reqs.Push({ id: LCase(id), key: keys[id] })
@@ -144,3 +291,25 @@ sub execute()
         m.top.result = { mode: "art", art: Iptv_Art(titles) }
     end if
 end sub
+
+function CalendarAiringEntry(row as object) as object
+    return {id:Str_Of(row.id),type:"airing",name:Str_Of(row.name),title:Str_Of(row.name),poster:Str_Of(row.poster),channel:Str_Of(row.chName),time:CalendarSeconds(row.start),key:"",calendarChannel:Str_Of(row.ch)}
+end function
+
+function CalendarSeconds(milliseconds as dynamic) as integer
+    if milliseconds = invalid then return 0
+    if GetInterface(milliseconds, "ifString") <> invalid
+        digits = milliseconds.Trim()
+        if Len(digits) <= 3 then return 0
+        if not CreateObject("roRegex", "^[0-9]+$", "").IsMatch(digits) then return 0
+        return Left(digits, Len(digits) - 3).ToInt()
+    end if
+    if GetInterface(milliseconds, "ifInt") <> invalid or GetInterface(milliseconds, "ifLongInt") <> invalid or GetInterface(milliseconds, "ifFloat") <> invalid or GetInterface(milliseconds, "ifDouble") <> invalid
+        value# = milliseconds
+        if value# > 0
+            seconds% = value# / 1000
+            return seconds%
+        end if
+    end if
+    return 0
+end function

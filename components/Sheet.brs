@@ -8,9 +8,14 @@ sub Sheet_Open(cfg as object, handler as string, data as dynamic)
 end sub
 
 sub Sheet_Close()
+    if m.sheetHandler="guideCalendarLoading" then GuideCalendarCancel()
+    if m.sheetHandler="rstvSportsLoading" then Rs_MySportsCancel()
+    if m.sheetHandler="rstvGameLoading" then SportsChannels_Cancel()
+    if m.sheetHandler="calendarChannelLoading" then CalendarChannelCancel()
     m.sheet.visible = false
     m.sheet.setFocus(false)
     m.sheetHandler = ""
+    if ProgrammeCalendarVisible() then m.calendar.hideScores=Bool_Of(St_Get("sportsHideScores_"+Rs_EventPreferenceScope(),false),false)
     focusCurrent()
 end sub
 
@@ -18,7 +23,10 @@ sub onSheetClosed()
     m.lastAct = "onSheetClosed"
     if not m.sheet.visible then return
     if m.sheetHandler = "message" and Bool_Of(m.exitAfterDialog, false) then m.top.exitApp = true
+    handler = Str_Of(m.sheetHandler)
     Sheet_Close()
+    if handler="calendarPreferences" then CalendarPreferenceClose() : return
+    if Rs_EventsClosed(handler) then return
 end sub
 
 sub onSheetChosen()

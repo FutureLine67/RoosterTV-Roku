@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="LocalStationsView" extends="Group">
+  <interface>
+    <field id="config" type="assocarray" onChange="render" />
+    <field id="chosen" type="string" alwaysNotify="true" />
+    <field id="closed" type="boolean" alwaysNotify="true" />
+    <field id="navRequested" type="boolean" alwaysNotify="true" />
+    <field id="focusId" type="string" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/views/LocalStationsView.brs" />
+  <children>
+    <Rectangle translation="[144,0]" width="1776" height="1080" color="0x101015FF" />
+    <Group id="content" translation="[180,48]" />
+    <Group id="viewport" translation="[180,333]" clippingRect="[0,0,1668,718]">
+      <Group id="rows" />
+    </Group>
+  </children>
+</component>

@@ -9,6 +9,12 @@
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarDates.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarSeen.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarFeedUi.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarPreferenceUi.brs" />
+    <script type="text/brightscript" uri="pkg:/components/GuideCalendarUi.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarPreferences.brs" />
     <script type="text/brightscript" uri="pkg:/components/Mask.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
     <script type="text/brightscript" uri="pkg:/components/Http.brs" />
@@ -34,11 +40,18 @@
     <script type="text/brightscript" uri="pkg:/components/CloudUi.brs" />
     <script type="text/brightscript" uri="pkg:/components/IptvLists.brs" />
     <script type="text/brightscript" uri="pkg:/components/Rooster.brs" />
+    <script type="text/brightscript" uri="pkg:/components/SportsSchedule.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterSync.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterSetup.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterMatch.brs" />
     <script type="text/brightscript" uri="pkg:/components/IptvPrefs.brs" />
     <script type="text/brightscript" uri="pkg:/components/LiveUi.brs" />
+    <script type="text/brightscript" uri="pkg:/components/LocalTVUi.brs" />
+    <script type="text/brightscript" uri="pkg:/components/SportsEventUi.brs" />
+    <script type="text/brightscript" uri="pkg:/components/MySportsLayout.brs" />
+    <script type="text/brightscript" uri="pkg:/components/MySportsUi.brs" />
+    <script type="text/brightscript" uri="pkg:/components/SportsChannelUi.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarChannelUi.brs" />
     <script type="text/brightscript" uri="pkg:/components/VodUi.brs" />
     <children>
         <Rectangle width="1920" height="1080" color="0x0C0C0FFF" />
@@ -160,6 +173,9 @@
         </Group>
         <ExpandedCard id="expanded" />
         <LiveScreen id="livePage" visible="false" />
+        <Group id="programmeCalendarHost" />
+        <Group id="sportsEventsHost" />
+        <Group id="localStationsHost" />
         <SettingsScreen id="settings" visible="false" />
         <NavRail id="nav" />
         <DetailsScreen id="details" visible="false" />

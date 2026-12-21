@@ -12,12 +12,28 @@
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarDates.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarSeen.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarHistory.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarSources.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarPreferences.brs" />
+    <script type="text/brightscript" uri="pkg:/components/LiveHistory.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarSports.brs" />
+    <script type="text/brightscript" uri="pkg:/components/MySportsSchedule.brs" />
+    <script type="text/brightscript" uri="pkg:/components/MySportsLayout.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
     <script type="text/brightscript" uri="pkg:/components/Http.brs" />
     <script type="text/brightscript" uri="pkg:/components/IptvLists.brs" />
     <script type="text/brightscript" uri="pkg:/components/IptvPrefs.brs" />
     <script type="text/brightscript" uri="pkg:/components/Iptv.brs" />
+    <script type="text/brightscript" uri="pkg:/components/StationMatcher.brs" />
+    <script type="text/brightscript" uri="pkg:/components/LocalDiscovery.brs" />
+    <script type="text/brightscript" uri="pkg:/components/SportsDiscovery.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarChannelDiscovery.brs" />
+    <script type="text/brightscript" uri="pkg:/components/GuideCalendarKeys.brs" />
+    <script type="text/brightscript" uri="pkg:/components/RoosterMatch.brs" />
     <script type="text/brightscript" uri="pkg:/components/Rooster.brs" />
+    <script type="text/brightscript" uri="pkg:/components/SportsSchedule.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterSync.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterSetup.brs" />
     <script type="text/brightscript" uri="pkg:/components/Vod.brs" />

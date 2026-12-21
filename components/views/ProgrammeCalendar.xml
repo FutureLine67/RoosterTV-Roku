@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ProgrammeCalendar" extends="Group">
+  <interface>
+    <field id="entries" type="array" onChange="onEntries" />
+    <field id="daily" type="array" onChange="onDaily" />
+    <field id="tab" type="string" value="upcoming" />
+    <field id="hideScores" type="boolean" onChange="paint" />
+    <field id="hideSpoilers" type="boolean" value="true" onChange="onEntries" />
+    <field id="hideWatched" type="boolean" value="false" onChange="onEntries" />
+    <field id="seen" type="assocarray" onChange="onEntries" />
+    <field id="following" type="array" onChange="updateAgenda" />
+    <field id="followingIndex" type="integer" alwaysNotify="true" />
+    <field id="profile" type="string" onChange="resetCalendar" />
+    <field id="status" type="string" onChange="paint" />
+    <field id="closed" type="boolean" alwaysNotify="true" />
+    <field id="refreshRequested" type="boolean" alwaysNotify="true" />
+    <field id="eventIndex" type="integer" alwaysNotify="true" />
+    <field id="optionsRequest" type="assocarray" alwaysNotify="true" />
+    <field id="restoreIdentity" type="string" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/CalendarDates.brs" />
+  <script type="text/brightscript" uri="pkg:/components/CalendarSeen.brs" />
+  <script type="text/brightscript" uri="pkg:/components/views/ProgrammeCalendar.brs" />
+  <children>
+    <Rectangle translation="[144,0]" width="1776" height="1080" color="0x303034FF" />
+    <Poster id="heroArt" translation="[700,0]" width="1220" height="400" opacity="0.45" loadDisplayMode="scaleToZoom" />
+    <Label id="heading" translation="[232,100]" width="1500" height="70" text="CALENDAR" font="font:LargeBoldSystemFont" />
+    <Label id="heroEpisode" translation="[232,186]" width="1300" height="48" font="font:MediumBoldSystemFont" />
+    <Label id="heroMeta" translation="[232,246]" width="1300" height="40" font="font:SmallSystemFont" color="0xBCBCC4FF" />
+    <Label id="heroSummary" translation="[232,298]" width="1300" height="86" numLines="2" wrap="true" font="font:SmallSystemFont" color="0xBCBCC4FF" />
+    <Group id="toolbar" translation="[232,420]" />
+    <Group id="filters" translation="[232,496]" />
+    <Label id="status" translation="[232,1054]" width="1300" height="24" color="0xA6A6AEFF" font="font:SmallSystemFont" />
+    <Group translation="[232,568]" clippingRect="[0,0,1640,440]">
+      <Label id="month" width="890" height="44" font="font:MediumBoldSystemFont" />
+      <Group id="weekdays" translation="[0,46]" />
+      <Group id="grid" translation="[0,86]" />
+      <Label id="agendaTitle" translation="[920,0]" width="660" height="44" font="font:MediumBoldSystemFont" />
+      <Group id="agenda" translation="[920,54]" />
+      <Group id="cards" />
+      <Label id="dateBadge" width="112" height="160" wrap="true" numLines="3" font="font:MediumBoldSystemFont" />
+      <Label id="secondDateBadge" translation="[0,320]" width="112" height="160" wrap="true" numLines="3" font="font:MediumBoldSystemFont" />
+    </Group>
+    <Label id="agendaCount" translation="[232,1020]" width="1500" height="28" color="0xA6A6AEFF" font="font:SmallSystemFont" />
+    <Label id="attribution" translation="[1350,1054]" width="540" height="24" text="Episode dates: tvmaze.com · CC BY-SA" font="font:SmallSystemFont" color="0xA6A6AEFF" />
+  </children>
+</component>

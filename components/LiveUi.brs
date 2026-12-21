@@ -43,8 +43,20 @@ sub onLiveEvent()
     action = Str_Of(ev.action)
     if action = "nav"
         focusNav()
+    else if action = "guideSearch"
+        title="Search channels"
+        if Bool_Of(ev.lazy,false) then title="Search this category"
+        showKeyboard("guideSearch",title,Str_Of(ev.query),{})
     else if action = "toast"
         Toast_Show(Str_Of(ev.text))
+    else if action="localUnavailable"
+        if Local_Owned() and Bool_Of(m.localReturn,false)
+            m.localReturn=false : m.localPlayed=false : m.local.status="Channel unavailable. Refresh your sources and retry." : Local_Show()
+        end if
+    else if action="sportsUnavailable"
+        SportsChannels_Unavailable()
+    else if action="calendarUnavailable"
+        CalendarChannelUnavailable()
     else if action = "vod"
         if m.page = "home" and not Bool_Of(m.detailsOpen, false) and not Bool_Of(m.settingsOpen, false) and not Bool_Of(m.liveWatchOn, false)
             loadHome()
@@ -53,6 +65,7 @@ sub onLiveEvent()
         end if
     else if action = "channels"
         Live_HomeRefresh()
+        if Bool_Of(ev.loaded,false) and Local_Owned() then Local_MatchLineup()
         if m.settingsOpen then refreshSettings()
         if Bool_Of(m.cwHad, false) and Bool_Of(ev.loaded, false) then Progress_Soon()
     else if action = "epg"
@@ -62,6 +75,42 @@ sub onLiveEvent()
         m.liveWatchOn = Bool_Of(ev.on, false)
         m.nav.visible = not (Bool_Of(m.liveWatchOn, false) or Bool_Of(m.livePanelOn, false))
         if m.liveWatchOn and m.livePage.visible and not m.settingsOpen then m.livePage.setFocus(true)
+        if m.liveWatchOn and Bool_Of(m.rsEventReturn, false) then m.rsEventPlayed = true
+        if m.liveWatchOn then m.sportsChannelPending=false
+        if m.liveWatchOn then m.calendarChannelPending=false
+        if m.liveWatchOn and SportsChannels_Owned(m.sportsGameReturn) then m.sportsGameReturn.played=true
+        if m.liveWatchOn and Bool_Of(m.localReturn,false) then m.localPlayed=true
+        if not m.liveWatchOn and Bool_Of(m.localReturn,false) and Bool_Of(m.localPlayed,false)
+            m.localReturn=false : m.localPlayed=false
+            if Local_Owned() then Local_Show()
+        end if
+        if not m.liveWatchOn and Bool_Of(m.rsEventReturn, false) and Bool_Of(m.rsEventPlayed, false)
+            m.rsEventReturn = false
+            m.rsEventPlayed = false
+            if Rs_EventsActive()
+                m.nav.active = "sports"
+                Rs_EventsShow()
+                Rs_EventsNext()
+            end if
+        end if
+        if m.liveWatchOn and Bool_Of(m.calendarReturn, false) then m.calendarPlayed = true
+        if not m.liveWatchOn and Bool_Of(m.calendarReturn, false) and Bool_Of(m.calendarPlayed, false)
+            m.calendarReturn = false
+            m.calendarPlayed = false
+            m.calendar.visible = true
+            m.nav.active = "calendar"
+            m.calendar.setFocus(true)
+            CalendarFeedNext()
+        end if
+        if not m.liveWatchOn and SportsChannels_Owned(m.sportsGameReturn)
+            state=m.sportsGameReturn
+            if Bool_Of(state.played,false)
+                m.sportsGameReturn=invalid
+                if Bool_Of(state.restore,false)
+                    m.rstvGames=state.games : Rs_GameRender(state.idx,{matches:state.rows})
+                end if
+            end if
+        end if
     else if action = "panel"
         m.livePanelOn = Bool_Of(ev.on, false)
         m.nav.visible = not (Bool_Of(m.liveWatchOn, false) or Bool_Of(m.livePanelOn, false))
@@ -126,6 +175,7 @@ function Live_PinCancel() as boolean
 end function
 
 sub Live_OptionsSheet(ev as object)
+    if type(ev.airing)="roAssociativeArray" and not Bool_Of(ev.calendarLoaded,false) then GuideCalendarLoad(ev,"options") : return
     key = Str_Of(ev.key)
     items = []
     if key <> ""
@@ -135,6 +185,7 @@ sub Live_OptionsSheet(ev as object)
             items.Push({ id: "fav", label: L("Agregar a favoritos") })
         end if
     end if
+    if type(ev.airing)="roAssociativeArray" then items.Push({id:"calendar",label:GuideCalendarLabel(ev)})
     if Bool_Of(ev.watch, false)
         if type(ev.audio) = "roArray" and ev.audio.Count() > 1 then items.Push({ id: "audio", label: L("Audio") })
         items.Push({ id: "subs", label: L("Subtítulos") })
@@ -144,6 +195,11 @@ sub Live_OptionsSheet(ev as object)
     if key <> ""
         items.Push({ id: "rename", label: L("Renombrar canal") })
         items.Push({ id: "hide", label: L("Ocultar canal") })
+    end if
+    if not Bool_Of(ev.watch,false)
+        previewLabel="Preview window: Off"
+        if Bool_Of(Iptv_Prefs().preview,true) then previewLabel="Preview window: On"
+        items.Push({id:"preview",label:previewLabel})
     end if
     items.Push({ id: "refresh", label: L("Actualizar canales y guía") })
     items.Push({ id: "close", label: L("Cerrar") })
@@ -166,11 +222,16 @@ function Rs_LeagueShort(id as string) as string
 end function
 
 sub Rs_SportsSheet()
-    teams = Rs_SportsTeams()
+    SportsTask("sportsFollows", {})
+end sub
+
+sub ShowSportsTeams(teams as object)
+    m.sportsFollows = teams
     items = []
     for each t in teams
         items.Push({ id: "team:" + Str_Of(t.l) + ":" + Str_Of(t.id), label: Str_Of(t.n) + "  ·  " + Rs_LeagueShort(Str_Of(t.l)) })
     end for
+    items.Push({ id: "networks", label: "League Networks" })
     items.Push({ id: "add", label: L("Seguir un equipo") })
     if teams.Count() > 0 then items.Push({ id: "games", label: L("Partidos de mis equipos") })
     items.Push({ id: "close", label: L("Cerrar") })
@@ -187,8 +248,11 @@ sub Rs_LeagueSheet()
     Sheet_Open({ title: L("Elige una liga"), items: items }, "rstvLeague", {})
 end sub
 
-sub Rs_TeamSheet(league as object)
-    list = Rs_LeagueTeams(Str_Of(league.id))
+sub Rs_TeamSheet(league as object, page = 1 as integer)
+    SportsTask("sportsPick", { league: league, page: page })
+end sub
+
+sub ShowLeagueTeams(league as object, list as object, page as integer)
     m.rstvPick = list
     items = []
     for i = 0 to list.Count() - 1
@@ -199,35 +263,208 @@ sub Rs_TeamSheet(league as object)
     end for
     if items.Count() = 0 then items.Push({ id: "none", label: L("No se pudo leer la lista de equipos.") })
     items.Push({ id: "close", label: L("Cerrar") })
-    Sheet_Open({ title: Str_Of(league.n), items: items }, "rstvTeam", {})
+    if page > 1 then items.Push({ id: "previous", label: "Previous teams" })
+    if list.Count() = 40 then items.Push({ id: "next", label: "More teams" })
+    Sheet_Open({ title: Str_Of(league.n), items: items }, "rstvTeam", {league: league, page: page})
 end sub
 
-sub Rs_GamesSheet()
-    games = Rs_SportsGames()
+sub Rs_GamesSheet(page=0 as integer,sport="all" as string,schedulePage=0 as integer)
+    Rs_EventsCancel()
+    if m.gamesTask<>invalid then return
+    if Rs_EventsActive()
+        m.rsEvents.active=false
+        Rs_EventsViewRelease()
+    end if
+    Sheet_Open({title:"My Sports",subtitle:"Loading followed-team schedules…",items:[{id:"cancel",label:"Cancel"}]},"rstvSportsLoading",{})
+    SportsTask("sportsGames", {page:page,sport:sport,schedulePage:schedulePage})
+end sub
+
+sub Rs_MySportsCancel()
+    if m.gamesTask<>invalid and (m.gamesTask.mode="sportsGames" or m.gamesTask.mode="sportsMyTable")
+        m.gamesTask.unobserveField("result")
+        m.gamesTask.control="STOP"
+        m.gamesTask=invalid
+    end if
+    if m.sheetHandler="rstvSportsLoading"
+        m.sheet.visible=false
+        m.sheetHandler=""
+    end if
+end sub
+
+sub SportsTask(mode as string, params as object)
+    if m.gamesTask <> invalid then return
+    task = CreateObject("roSGNode", "IptvTask")
+    m.gamesTask = task
+    task.mode = mode
+    params.profile = Iptv_Pid()
+    params.scope = Rs_PrefScope()
+    params.navigation = Str_Of(m.nav.chosen)
+    task.params = params
+    task.observeField("result", "Rs_OnGames")
+    task.control = "RUN"
+end sub
+
+sub Rs_OnGames(event as object)
+    task = event.getRoSGNode()
+    if m.gamesTask = invalid or not task.isSameNode(m.gamesTask) then return
+    result = task.result
+    task.unobserveField("result")
+    m.gamesTask = invalid
+    params = task.params
+    if params.profile <> Iptv_Pid() or params.scope <> Rs_PrefScope() or params.navigation <> Str_Of(m.nav.chosen) then return
+    if task.mode="sportsGames" and m.sheetHandler<>"rstvSportsLoading" then return
+    if task.mode="sportsMyTable"
+        if Rs_EventsActive() and m.rsEvents.mySports=true
+            m.rsEvents.tables[params.tableKey]=result
+            if m.sheetHandler="rsEvents" and Rs_EventsViewVisible()
+                m.rsEvents.focusKey=m.rsEventView.focusId
+                Rs_MySportsDisplay()
+            end if
+        end if
+        return
+    end if
+    if task.mode="sportsGames"
+        Rs_MySportsOpen(result)
+        return
+    end if
+    if task.mode = "sportsTables"
+        m.sportsTables = result.groups
+        m.sportsTableLeague = params.league
+        Rs_TableGroups(Str_Of(result.error))
+        return
+    end if
+    if task.mode = "sportsFollows"
+        ShowSportsTeams(result.teams)
+        return
+    else if task.mode = "sportsPick"
+        ShowLeagueTeams(params.league, result.teams, params.page)
+        return
+    else if task.mode = "sportsToggle"
+        if not result.ok
+            showMessage("Sports", Str_Of(result.error))
+        else
+            if Rs_EventsActive() and m.rsEvents.mySports=true then m.rsEvents.followsChanged=true
+            Rs_SportsSheet()
+        end if
+        return
+    end if
+    if task.mode = "sportsEventFeed" or task.mode = "sportsEventFollows"
+        Rs_EventsResult(task, result)
+        return
+    end if
+    m.sportsGamesParams = params
+    m.sportsGameStart=0
+    m.sportsTeamPages=1
+    if task.mode="sportsGames"
+        m.sportsGamesParams.page=result.page
+        m.sportsTeamPages=result.pages
+    end if
+    m.sportsGamesMode = task.mode
+    m.sportsGamesMessage = Str_Of(result.error)
+    if task.mode = "sportsEvents" then m.sportsGamesMessage = Str_Of(result.date) + "  " + m.sportsGamesMessage
+    Rs_RenderGames(result.games)
+end sub
+
+sub Rs_RenderGames(games as object)
     m.rstvGames = games
     items = []
-    for i = 0 to games.Count() - 1
+    hideScores = Bool_Of(St_Get("sportsHideScores_" + Rs_EventPreferenceScope(), false), false)
+    start=ToInt(m.sportsGameStart,0)
+    for i = start to start+19
+        if i>=games.Count() then exit for
         g = games[i]
         if g <> invalid then
-            score = Str_Of(g.away.score)
-            if score <> "" then score = score + " - " + Str_Of(g.home.score)
-            label = Str_Of(g.title) + "  ·  " + Rs_GameWhen(g)
-            if score <> "" then label = label + "  ·  " + score
+            score = Rs_GameScore(g)
+            label = Str_Of(g.title)
+            if score <> "" and not hideScores then label = label + "  ·  " + score
+            label += "  ·  " + Rs_GameWhen(g)
             items.Push({ id: "game:" + i.ToStr(), label: label })
         end if
     end for
-    if items.Count() = 0 then items.Push({ id: "none", label: L("No hay partidos de tus equipos ahora mismo.") })
+    if items.Count() = 0 then items.Push({ id: "none", label: "No games scheduled." })
+    if start>0 then items.Push({id:"gamesPrevious",label:"Previous games"})
+    if start+20<games.Count() then items.Push({id:"gamesNext",label:"More games"})
+    if m.sportsGamesMode="sportsGames"
+        if m.sportsGamesParams.page>0 then items.Push({id:"teamsPrevious",label:"Previous followed teams"})
+        if m.sportsGamesParams.page+1<m.sportsTeamPages then items.Push({id:"teamsNext",label:"More followed teams"})
+    end if
+    if m.sportsGamesMode = "sportsEvents"
+        items.Push({id:"previousDay", label:"Previous day"})
+        items.Push({id:"nextDay", label:"Next day"})
+        items.Push({id:"today", label:"Today"})
+    end if
+    label = "Hide Scores"
+    if hideScores then label = "Show Scores"
+    items.Push({id:"hideScores", label:label})
+    items.Push({id:"allEvents", label:"All Events"})
+    items.Push({id:"mySports", label:"My Sports"})
+    items.Push({id:"refreshGames", label:"Refresh"})
+    items.Push({ id: "networks", label: "League Networks" })
+    items.Push({ id: "tables", label: "Tables" })
+    items.Push({ id: "add", label: L("Seguir un equipo") })
     items.Push({ id: "close", label: L("Cerrar") })
-    Sheet_Open({ title: L("Partidos de mis equipos"), subtitle: L("Marcadores en vivo y próximos partidos."), items: items }, "rstvSports", {})
+    title = L("Partidos de mis equipos")
+    if m.sportsGamesMode = "sportsEvents" then title = "All Events · " + m.sportsGamesParams.league.n
+    subtitle=m.sportsGamesMessage
+    if m.sportsGamesMode="sportsGames" then subtitle="Followed teams page "+(m.sportsGamesParams.page+1).ToStr()+" of "+m.sportsTeamPages.ToStr()+" · "+games.Count().ToStr()+" games  "+subtitle
+    Sheet_Open({ title: title, subtitle: subtitle, items: items }, "rstvSports", {})
 end sub
 
-sub Rs_GameOpen(idx as integer)
+sub Rs_TableGroups(message as string)
+    items = []
+    for i = 0 to m.sportsTables.Count() - 1
+        items.Push({id:"group:" + i.ToStr(), label:m.sportsTables[i].name})
+    end for
+    items.Push({id:"refresh", label:"Refresh"})
+    items.Push({id:"close", label:L("Cerrar")})
+    Sheet_Open({title:m.sportsTableLeague.n, subtitle:message, items:items}, "tableGroups", {})
+end sub
+
+sub Rs_TableRows(group as integer, start as integer)
+    table = m.sportsTables[group]
+    items = []
+    if start > 0 then items.Push({id:"previous", label:"Previous teams"})
+    for i = start to start + 29
+        if i >= table.rows.Count() then exit for
+        row = table.rows[i]
+        label = row.name
+        for each key in ["wins", "losses", "ties", "points", "winPercent"]
+            if row.stats.DoesExist(key) then label += "  " + row.stats[key].label + " " + row.stats[key].value
+        end for
+        items.Push({id:"row:" + i.ToStr(), label:label})
+    end for
+    if start + 30 < table.rows.Count() then items.Push({id:"next", label:"More teams"})
+    items.Push({id:"groups", label:"Groups"})
+    Sheet_Open({title:table.name, items:items}, "tableRows", {group:group, start:start})
+end sub
+
+sub Rs_Networks()
+    networks = ParseJson(ReadAsciiFile("pkg:/assets/league-networks.json"))
+    if type(networks) <> "roArray" then return
+    items = []
+    for i = 0 to networks.Count() - 1
+        items.Push({ id: "network:" + i.ToStr(), label: networks[i].name })
+    end for
+    items.Push({ id: "close", label: L("Cerrar") })
+    Sheet_Open({ title: "League Networks", items: items }, "leagueNetworks", { networks: networks })
+end sub
+
+sub Rs_GameOpen(idx as integer,autoPlay=false as boolean)
+    SportsChannels_Cancel()
     games = m.rstvGames
     if type(games) <> "roArray" or idx < 0 or idx >= games.Count() then return
     g = games[idx]
     if g = invalid then return
     res = invalid
     if m.livePage <> invalid then res = m.livePage.callFunc("Live_MatchGame", g)
+    hasMatches=false
+    if type(res)="roAssociativeArray" then hasMatches=type(res.matches)="roArray" and res.matches.Count()>0
+    if hasMatches then Rs_GameRender(idx,res,autoPlay) else SportsChannels_Start(idx,g,autoPlay)
+end sub
+
+sub Rs_GameRender(idx as integer,res as object,autoPlay=false as boolean,status="" as string)
+    if type(m.rstvGames)<>"roArray" or idx<0 or idx>=m.rstvGames.Count() then return
+    g=m.rstvGames[idx]
     items = []
     keys = []
     if type(res) = "roAssociativeArray" and type(res.matches) = "roArray"
@@ -239,64 +476,249 @@ sub Rs_GameOpen(idx as integer)
     end if
     if items.Count() = 0 then items.Push({ id: "none", label: L("Ningún canal de tu guía parece llevar este partido.") })
     items.Push({ id: "wrong", label: L("Este partido no está en ningún canal") })
+    items.Push({ id: "retry", label: "Search channel categories again" })
     items.Push({ id: "close", label: L("Cerrar") })
     sub1 = Rs_GameWhen(g)
-    if items.Count() > 2 then sub1 = sub1 + chr(10) + L("Elige el canal correcto. Se recuerda para este partido.")
-    Sheet_Open({ title: Str_Of(g.title), subtitle: sub1, items: items }, "rstvGame", { idx: idx, keys: keys, event: g })
+    if keys.Count() > 0 then sub1 = sub1 + chr(10) + L("Elige el canal correcto. Se recuerda para este partido.")
+    if status<>"" then sub1+=chr(10)+status
+    if autoPlay and keys.Count()>0
+        m.sheet.visible=false : m.sheet.setFocus(false) : m.sheetHandler=""
+        mt=res.matches[0] : Rs_PlayChannel(Str_Of(mt.key),mt.category,{idx:idx,rows:res.matches}) : return
+    end if
+    Sheet_Open({ title: Str_Of(g.title), subtitle: sub1, items: items }, "rstvGame", { idx: idx, keys: keys, event: g, rows:res.matches })
 end sub
 
-sub Rs_PlayChannel(key as string)
+sub Rs_PlayChannel(key as string,category=invalid as dynamic,gameContext=invalid as dynamic,client="sports" as string)
     if key = "" or m.livePage = invalid then return
+    if type(gameContext)="roAssociativeArray"
+        m.sportsGameReturn={idx:gameContext.idx,rows:gameContext.rows,games:m.rstvGames,restore:not ProgrammeCalendarVisible() and not Rs_EventsActive(),profile:Iptv_Pid(),scope:Rs_PrefScope()}
+    end if
+    if ProgrammeCalendarVisible()
+        m.calendarReturn=true : m.calendarPlayed=false
+        m.calendar.visible=false
+    end if
+    if Rs_EventsActive()
+        m.rsEventReturn=true : m.rsEventPlayed=false
+        if m.rsEventView<>invalid then m.rsEventView.visible=false
+    end if
     m.area = "page"
     showPage("live")
-    m.livePage.command = { action: "play", key: key }
+    if type(category)="roAssociativeArray"
+        if client="sports" then m.sportsChannelPending=true
+        m.livePage.command={action:"playCategory",client:client,key:key,category:category,profile:Iptv_Pid(),scope:Rs_PrefScope()}
+    else
+        m.livePage.command = { action: "play", key: key }
+    end if
 end sub
 
-sub RoosterLocalLoad(zip as string)
-    if m.localTask <> invalid then return
-    m.localTask = CreateObject("roSGNode", "IptvTask")
-    m.localTask.mode = "localStations"
-    m.localTask.params = { zip: zip, profile: Rs_ProfileIndex() }
-    m.localTask.observeField("result", "RoosterLocalReady")
-    m.localTask.control = "RUN"
+sub OpenProgrammeCalendar(reuseHistory=false as boolean)
+    profile = Iptv_Pid()
+    CalendarFeedCancel()
+    if m.calendar = invalid
+        m.calendar = CreateObject("roSGNode", "ProgrammeCalendar")
+        m.calendar.visible = false
+        m.top.findNode("programmeCalendarHost").appendChild(m.calendar)
+        m.calendar.observeField("closed", "onProgrammeCalendarClosed")
+        m.calendar.observeField("refreshRequested", "onCalendarRefresh")
+        m.calendar.observeField("optionsRequest", "CalendarPreferenceOpen")
+        m.calendar.observeField("eventIndex", "onProgrammeCalendarSelected")
+        m.calendar.observeField("followingIndex", "onCalendarFollowingSelected")
+        m.calendar.observeField("tab", "onCalendarTab")
+    end if
+    if m.calendarTask <> invalid
+        if m.calendarTask.params.profile = profile then return
+        m.calendarTask.unobserveField("result")
+        m.calendarTask.control = "STOP"
+        m.calendarTask = invalid
+    end if
+    if m.calendar.profile <> profile then m.calendar.profile = profile
+    m.calendar.hideScores=Bool_Of(St_Get("sportsHideScores_"+Rs_EventPreferenceScope(),false),false)
+    m.calendar.status = "Loading Calendar…"
+    m.calendar.visible = true
+    m.nav.active = "calendar"
+    m.calendar.setFocus(true)
+    task = CreateObject("roSGNode", "IptvTask")
+    m.calendarTask = task
+    task.mode = "calendar"
+    task.params = { profile: Iptv_Pid(),scope:Rs_PrefScope() }
+    task.observeField("result", "onProgrammeCalendar")
+    if reuseHistory and m.calendarSeenScope=Rs_PrefScope() and type(m.calendarSeen)="roAssociativeArray" then task.params={profile:Iptv_Pid(),scope:Rs_PrefScope(),seen:m.calendarSeen}
+    task.control = "RUN"
 end sub
 
-sub RoosterLocalReady()
-    task = m.localTask
-    if task = invalid then return
+sub onProgrammeCalendar(event as object)
+    task=event.GetRoSGNode()
+    if m.calendarTask=invalid then return
+    if not task.isSameNode(m.calendarTask) then return
+    result = task.result
     task.unobserveField("result")
-    answer = task.result
-    m.localTask = invalid
-    if answer.profile <> Rs_ProfileIndex() then return
-    market = answer.market
-    if type(market) <> "roAssociativeArray" or not answer.ok
-        Toast_Show("Could not load stations. Check your ZIP and sign-in.")
+    m.calendarTask = invalid
+    if result.profile <> Iptv_Pid() or result.scope<>Rs_PrefScope() or m.nav.chosen <> "calendar" or m.calendar = invalid then return
+    m.calendarPreferences=result.preferences : m.calendarPreferencesOwner=result.scope
+    m.calendarSeen=result.seen : m.calendar.seen=result.seen
+    m.calendarSeenScope=result.scope
+    m.calendar.hideSpoilers=result.preferences.hideSpoilers : m.calendar.hideWatched=result.preferences.hideWatched
+    m.calendarEntries = result.entries
+    m.calendar.entries = result.entries
+    m.calendar.status = Str_Of(result.warning)
+    CalendarFeedBegin(result.targets)
+end sub
+
+sub onProgrammeCalendarClosed()
+    CalendarFeedCancel()
+    m.calendar.visible = false
+    m.calendar.setFocus(false)
+    m.calendar.getParent().removeChild(m.calendar)
+    m.calendar = invalid
+    m.calendarEntries = []
+    if m.calendarTask <> invalid
+        m.calendarTask.unobserveField("result")
+        m.calendarTask.control = "STOP"
+        m.calendarTask = invalid
+    end if
+    m.calendarReturn = false
+    m.calendarPlayed = false
+    m.nav.active = m.page
+    m.nav.setFocus(true)
+end sub
+
+sub ProgrammeCalendarReset(profile as string)
+    GuideCalendarCancel()
+    m.calendarPreferences=invalid : m.calendarPreferencesOwner=""
+    m.calendarSeen=invalid : m.calendarSeenScope=""
+    CalendarFeedReset()
+    if m.calendarTask <> invalid
+        m.calendarTask.unobserveField("result")
+        m.calendarTask.control = "STOP"
+        m.calendarTask = invalid
+    end if
+    if m.calendar <> invalid
+        m.calendar.visible = false
+        m.calendar.entries = []
+        m.calendar.seen=invalid : m.calendar.hideSpoilers=true : m.calendar.hideWatched=false
+        m.calendar.profile = profile
+    end if
+    m.calendarEntries = []
+    m.calendarReturn = false
+    m.calendarPlayed = false
+end sub
+
+function ProgrammeCalendarVisible() as boolean
+    if m.calendar = invalid then return false
+    return m.calendar.visible
+end function
+
+sub onProgrammeCalendarSelected()
+    index = m.calendar.eventIndex
+    entries = m.calendarEntries
+    if m.calendar.tab = "airing" then entries = m.calendar.daily
+    if type(entries) <> "roArray" or index < 0 or index >= entries.Count() then return
+    entry = entries[index]
+    if entry.type="game"
+        m.rstvGames=[entry.game]
+        Rs_GameOpen(0)
         return
     end if
-    if market.DoesExist("saved") and not Bool_Of(market.saved, true) then Toast_Show("ZIP was not saved. Try again.")
-    m.localZip = Str_Of(market.zip)
-    items = [{ id: "edit", label: "Edit ZIP   " + m.localZip }]
-    m.localStations = []
-    if type(market.stations) = "roArray"
-        for each station in market.stations
-            city = Str_Of(station.location).Split(",")
-            feeds = [station]
-            if type(station.subchannels) = "roArray"
-                for each extra in station.subchannels
-                    if Str_Of(extra.network) <> Str_Of(station.network) then feeds.Push(extra)
-                end for
-            end if
-            for each feed in feeds
-                label = Str_Of(feed.channel) + "  " + Str_Of(feed.network) + " · " + Str_Of(station.callsign)
-                items.Push({ id: "station:" + m.localStations.Count().ToStr(), label: label })
-                m.localStations.Push({ title: label, callsign: Str_Of(station.callsign), network: Str_Of(feed.network), city: Str_Of(city[0]), main: Str_Of(feed.network) = Str_Of(station.network) })
-            end for
-        end for
+    if entry.type = "episode"
+        CalendarEpisodeDetails(entry)
+        return
     end if
-    Sheet_Open({ title: "Local", subtitle: Str_Of(market.area), items: items }, "roosterLocal", {})
+    key = Str_Of(entry.key)
+    if key = "" and Str_Of(entry.calendarChannel) <> "" then key = "calendar|" + entry.calendarChannel
+    if key = ""
+        Toast_Show("No playable channel is saved for this programme.")
+        return
+    end if
+    CalendarChannelPlay(entry)
 end sub
 
+sub ProgrammeCalendarPage(start as integer, warning as string)
+    items = []
+    if start > 0 then items.Push({ id: "previous", label: "Previous entries" })
+    for i = start to start + 29
+        if i >= m.calendarEntries.Count() then exit for
+        entry = m.calendarEntries[i]
+        label = entry.title
+        if entry.time > 0
+            dt = CreateObject("roDateTime")
+            dt.FromSeconds(entry.time)
+            dt.ToLocalTime()
+            label = dt.AsDateString("short-month-short-weekday") + " " + Fmt_Clock(dt) + "  ·  " + label
+        end if
+        if entry.channel <> "" then label += "  ·  " + entry.channel
+        items.Push({ id: "event:" + i.ToStr(), label: label })
+    end for
+    if start + 30 < m.calendarEntries.Count() then items.Push({ id: "next", label: "More entries" })
+    if items.Count() = 0 and warning = "" then warning = "No scheduled programmes. Set a reminder from the live guide."
+    items.Push({ id: "refresh", label: "Refresh" })
+    items.Push({ id: "close", label: L("Cerrar") })
+    Sheet_Open({ title: "Calendar", subtitle: warning, items: items }, "programmeCalendar", { start: start, warning: warning })
+end sub
+
+
 function Live_Sheet(handler as string, choice as string, data as dynamic) as boolean
+    if handler="guideCalendarLoading" then GuideCalendarCancel() : Live_FocusBack() : return true
+    if handler="calendarPreferences" then CalendarPreferenceChoice(choice) : return true
+    if handler = "calendarEpisode"
+        CalendarEpisodeAction(choice,data)
+        return true
+    end if
+    if handler = "calendarCandidate"
+        CalendarCandidateAction(choice,data)
+        return true
+    end if
+    if Rs_EventsChoice(handler, choice, data) then return true
+    if handler = "eventLeagues"
+        if Left(choice, 7) = "league:" then SportsTask("sportsEvents", {league:data.leagues[ToInt(Mid(choice, 8), 0)], day:0})
+        return true
+    end if
+    if handler = "tableLeagues"
+        if Left(choice, 7) = "league:" then SportsTask("sportsTables", {league:data.leagues[ToInt(Mid(choice, 8), -1)]})
+        return true
+    end if
+    if handler = "tableGroups"
+        if choice = "refresh" then SportsTask("sportsTables", {league:m.sportsTableLeague})
+        if Left(choice, 6) = "group:" then Rs_TableRows(ToInt(Mid(choice, 7), 0), 0)
+        return true
+    end if
+    if handler = "tableRows"
+        if choice = "next" then Rs_TableRows(data.group, data.start + 30)
+        if choice = "previous" then Rs_TableRows(data.group, data.start - 30)
+        if choice = "groups" then Rs_TableGroups("")
+        if Left(choice, 4) = "row:"
+            row = m.sportsTables[data.group].rows[ToInt(Mid(choice, 5), 0)]
+            items = []
+            for each key in row.stats
+                stat = row.stats[key]
+                items.Push({id:"stat:" + key, label:stat.label + "  " + stat.value})
+            end for
+            items.Push({id:"back", label:"Back to standings"})
+            Sheet_Open({title:row.name, items:items}, "tableTeam", data)
+        end if
+        return true
+    end if
+    if handler = "tableTeam"
+        if choice = "back" then Rs_TableRows(data.group, data.start)
+        return true
+    end if
+    if handler = "localSignIn"
+        if choice = "signin" then Auth_Open("local")
+        return true
+    end if
+    if handler = "programmeCalendar"
+        if choice = "next" then ProgrammeCalendarPage(data.start + 30, data.warning)
+        if choice = "previous" then ProgrammeCalendarPage(data.start - 30, data.warning)
+        if choice = "refresh" then OpenProgrammeCalendar()
+        if Left(choice, 6) = "event:"
+            entry = m.calendarEntries[ToInt(Mid(choice, 7), 0)]
+            if Str_Of(entry.key)<>"" or Str_Of(entry.calendarChannel)<>""
+                CalendarChannelPlay(entry)
+            else
+                showPage("live")
+            end if
+        end if
+        return true
+    end if
     if handler = "roosterLocal"
         if choice = "edit"
             showKeyboard("liveLocalZip", "Save a five-digit ZIP", Str_Of(m.localZip), {})
@@ -320,12 +742,38 @@ function Live_Sheet(handler as string, choice as string, data as dynamic) as boo
         if Left(choice, 5) = "feed:" then Rs_PlayChannel(Mid(choice, 6))
         return true
     end if
+    if handler="rstvGameLoading"
+        SportsChannels_Cancel()
+        if Rs_EventsActive() then Rs_EventsShow() : Rs_EventsNext() else focusCurrent()
+        return true
+    end if
+    if handler="calendarChannelLoading"
+        CalendarChannelCancel() : focusCurrent() : return true
+    end if
     if handler = "rstvGame"
+        if choice="retry"
+            SportsChannels_Start(ToInt(data.idx,0),data.event,false,true) : return true
+        end if
+        if Rs_EventsActive() and choice = "close"
+            Rs_EventsShow()
+            Rs_EventsNext()
+            return true
+        end if
         if Left(choice, 3) = "ch:"
             key = Mid(choice, 4)
             g = data.event
             if type(g) = "roAssociativeArray" and Str_Of(g.id) <> "" then St_Set("rsSportPick_" + Str_Of(g.id), key)
-            Rs_PlayChannel(key)
+            if Rs_EventsActive()
+                m.rsEventReturn = true
+                m.rsEventPlayed = false
+            end if
+            category=invalid
+            if type(data.rows)="roArray"
+                for each row in data.rows
+                    if Str_Of(row.key)=key then category=row.category : exit for
+                end for
+            end if
+            Rs_PlayChannel(key,category,{idx:data.idx,rows:data.rows})
             return true
         else if choice = "wrong"
             g = data.event
@@ -341,28 +789,88 @@ function Live_Sheet(handler as string, choice as string, data as dynamic) as boo
             end if
             Toast_Show(L("Esos canales no se vuelven a proponer para este partido."))
         end if
+        if Rs_EventsActive()
+            Rs_EventsShow()
+            Rs_EventsNext()
+            return true
+        end if
+        focusCurrent()
+        return true
+    end if
+    if handler = "leagueNetworks"
+        if Left(choice, 8) = "network:"
+            network = data.networks[ToInt(Mid(choice, 9), -1)]
+            matches = m.livePage.callFunc("Live_NetworkMatches", network)
+            items = []
+            for each channel in matches
+                items.Push({ id: "feed:" + channel.key, label: channel.name })
+            end for
+            if items.Count() = 0 then items.Push({ id: "none", label: "No channel in your sources." })
+            items.Push({ id: "close", label: L("Cerrar") })
+            Sheet_Open({ title: network.name, items: items }, "roosterFeed", {})
+        end if
+        return true
+    end if
+    if handler="rstvSportsLoading"
+        Rs_MySportsCancel()
         focusCurrent()
         return true
     end if
     if handler = "rstvSports"
+        if choice="gamesPrevious" or choice="gamesNext"
+            if choice="gamesPrevious" then m.sportsGameStart-=20 else m.sportsGameStart+=20
+            Rs_RenderGames(m.rstvGames)
+            return true
+        else if choice="teamsPrevious" or choice="teamsNext"
+            page=m.sportsGamesParams.page
+            if choice="teamsPrevious" then page-=1 else page+=1
+            Rs_GamesSheet(page)
+            return true
+        else if choice = "hideScores"
+            key = "sportsHideScores_" + Rs_EventPreferenceScope()
+            St_Set(key, not Bool_Of(St_Get(key, false), false))
+            Rs_RenderGames(m.rstvGames)
+            return true
+        else if choice = "allEvents"
+            Rs_EventsOpen()
+            return true
+        else if choice = "mySports"
+            Rs_GamesSheet()
+            return true
+        else if choice = "previousDay" or choice = "nextDay" or choice = "today" or choice = "refreshGames"
+            if m.sportsGamesMode = "sportsEvents"
+                day = m.sportsGamesParams.day
+                if choice = "previousDay" then day -= 1
+                if choice = "nextDay" then day += 1
+                if choice = "today" then day = 0
+                SportsTask("sportsEvents", {league:m.sportsGamesParams.league, day:day})
+            else
+                Rs_GamesSheet(ToInt(m.sportsGamesParams.page,0))
+            end if
+            return true
+        end if
         if Left(choice, 5) = "team:"
             parts = choice.Split(":")
             if parts.Count() >= 3 then
                 team = invalid
-                for each t in Rs_SportsTeams()
+                for each t in m.sportsFollows
                     if Str_Of(t.l) = parts[1] and Str_Of(t.id) = parts[2] then team = t
                 end for
-                if team <> invalid then
-                    r = Rs_SportsToggle(team)
-                    if Bool_Of(r.ok, false) then
-                        Toast_Show(L("Equipos seguidos actualizados."))
-                    else
-                        showMessage(L("Cuenta RoosterTV"), Str_Of(r.error))
-                    end if
-                end if
+                if team <> invalid then SportsTask("sportsToggle", {team:team})
             end if
         else if Left(choice, 5) = "game:"
             Rs_GameOpen(ToInt(Mid(choice, 6), -1))
+            return true
+        else if choice = "tables"
+            leagues = Rs_SportsLeagues()
+            items = []
+            for i = 0 to leagues.Count() - 1
+                items.Push({id: "league:" + i.ToStr(), label: leagues[i].n})
+            end for
+            Sheet_Open({ title: "Tables", items: items }, "tableLeagues", {leagues:leagues})
+            return true
+        else if choice = "networks"
+            Rs_Networks()
             return true
         else if choice = "add"
             Rs_LeagueSheet()
@@ -385,27 +893,28 @@ function Live_Sheet(handler as string, choice as string, data as dynamic) as boo
         return true
     end if
     if handler = "rstvTeam"
+        if choice = "next" then Rs_TeamSheet(data.league, data.page + 1)
+        if choice = "previous" then Rs_TeamSheet(data.league, data.page - 1)
         if Left(choice, 5) = "pick:"
             idx = ToInt(Mid(choice, 6), -1)
             list = m.rstvPick
             if type(list) = "roArray" and idx >= 0 and idx < list.Count()
-                r = Rs_SportsToggle(list[idx])
-                if Bool_Of(r.ok, false) then
-                    Toast_Show(L("Equipo agregado a tus seguidos."))
-                else
-                    showMessage(L("Cuenta RoosterTV"), Str_Of(r.error))
-                end if
+                SportsTask("sportsToggle", {team:list[idx]})
             end if
         end if
         focusCurrent()
         return true
     end if
     if handler = "liveOpts"
+        if choice="calendar" then GuideCalendarChoose(data,"options") : return true
         if choice = "fav"
             m.livePage.command = { action: "fav", key: Str_Of(data.key) }
             if Bool_Of(data.fav, false) then Toast_Show(L("Quitado de favoritos.")) else Toast_Show(L("Agregado a favoritos."))
         else if choice = "refresh"
             m.livePage.command = { action: "refresh" }
+        else if choice = "preview"
+            Iptv_SetPref("preview",not Bool_Of(Iptv_Prefs().preview,true))
+            m.livePage.command = {action:"prefs"}
         else if choice = "prev"
             m.livePage.command = { action: "previous" }
         else if choice = "rename"
@@ -468,6 +977,7 @@ function Live_Sheet(handler as string, choice as string, data as dynamic) as boo
         return true
     end if
     if handler = "liveRemind"
+        if choice="calendar" then GuideCalendarChoose(data,"remind") : return true
         if choice = "set"
             list = Iptv_Reminders()
             list.Push({ k: Str_Of(data.key), t: Str_Of(data.title), a: ToInt(data.a, 0), ch: Str_Of(data.channel), l: Str_Of(data.logo) })
@@ -746,7 +1256,7 @@ function Live_Sections() as object
     sec.rows.Push(Set_Toggle("liveSet:nowLine", L("Línea de la hora actual"), "", Bool_Of(pr.nowLine, true)))
     sec.rows.Push(Set_Toggle("liveSet:markPlaying", L("Marcar el canal que se está viendo"), L("Un borde rojo en el canal que suena."), Bool_Of(pr.markPlaying, true)))
     sec.rows.Push(Set_Toggle("liveSet:tmdbArt", L("Imágenes de películas y series"), L("Si la guía no trae imagen, la busca en TMDB por el título del programa. Necesita tu clave de TMDB."), Bool_Of(pr.tmdbArt, true)))
-    sec.rows.Push(Set_Toggle("liveSet:preview", L("Vista previa"), L("Reproduce el canal en la esquina al quedarte en él."), Bool_Of(pr.preview, true)))
+    sec.rows.Push(Set_Toggle("liveSet:preview", L("Vista previa"), "Press OK once to preview and again for fullscreen. When off, OK opens fullscreen directly.", Bool_Of(pr.preview, true)))
     sec.rows.Push(Set_Header(L("Al abrir TV en vivo")))
     sec.rows.Push(Set_Toggle("liveSet:lastGroup", L("Abrir en el último grupo"), "", Bool_Of(pr.lastGroup, true)))
     sec.rows.Push(Set_Toggle("liveSet:startLast", L("Empezar en el último canal"), L("Abre directo en pantalla completa el último canal que viste."), Bool_Of(pr.startLast, false)))
@@ -944,6 +1454,21 @@ function Live_Host(url as string) as string
 end function
 
 function Live_Keyboard(kind as string, text as string, data as dynamic) as boolean
+    if kind="guideSearch"
+        if m.livePage<>invalid then m.livePage.command={action:"guideSearch",query:text}
+        return true
+    end if
+    if kind="localSearch"
+        if Local_Owned()
+            m.local.query=text.Trim() : m.local.search=[] : m.local.scan=0 : m.local.phase="search" : m.local.status="Searching..." : m.local.focus="search"
+            if Bool_Of(m.local.discovery,false)
+                if m.local.query<>"" then Local_StartDiscovery(m.local.query) else Local_StopDiscovery() : m.local.phase="" : m.local.status="" : Local_Show()
+            else
+                Local_Show() : m.localTimer.control="start"
+            end if
+        end if
+        return true
+    end if
     if kind = "liveLocalZip"
         pattern = CreateObject("roRegex", "^[0-9]{5}$", "")
         if pattern.IsMatch(text.Trim())
@@ -1235,8 +1760,10 @@ function Live_GuideName(url as string) as string
 end function
 
 sub Live_RemindSheet(ev as object)
+    if type(ev.airing)="roAssociativeArray" and not Bool_Of(ev.calendarLoaded,false) then GuideCalendarLoad(ev,"remind") : return
     items = []
     if Bool_Of(ev.set, false) then items.Push({ id: "unset", label: L("Quitar recordatorio") }) else items.Push({ id: "set", label: L("Recordarme cuando empiece") })
+    if type(ev.airing)="roAssociativeArray" then items.Push({id:"calendar",label:GuideCalendarLabel(ev)})
     if not Bool_Of(ev.inWatch, false) then items.Push({ id: "watch", label: L("Ver el canal ahora") })
     items.Push({ id: "close", label: L("Cerrar") })
     sub1 = Str_Of(ev.channel) + "  ·  " + Live_ClockAt(ToInt(ev.a, 0))

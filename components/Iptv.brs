@@ -12,7 +12,12 @@ function Iptv_Attr(line as string, name as string) as string
     q = Chr(34)
     key = name + "=" + q
     p = Instr(1, LCase(line), LCase(key))
-    if p = 0 then return ""
+    if p = 0
+        q = Chr(39)
+        key = name + "=" + q
+        p = Instr(1, LCase(line), LCase(key))
+        if p = 0 then return ""
+    end if
     p = p + Len(key)
     e = Instr(p, line, q)
     if e = 0 then return ""
@@ -234,10 +239,10 @@ function Iptv_GroupPack(lid as string, cat as string, name as string, acct as st
             j = invalid
             if acct <> "" and Str_Of(lst.server) = ""
                 r = Rs_Catalog(acct, "xtream", "get_live_streams", "category_id=" + cat.EncodeUriComponent())
-                j = ParseJson(r.body)
+                if Bool_Of(r.ok,false) then j = ParseJson(r.body)
             else
                 r = Iptv_Fetch(Iptv_Api(lst) + "&action=get_live_streams&category_id=" + cat, 90000)
-                j = ParseJson(r.body)
+                if r.code>=200 and r.code<300 and Str_Of(r.body)<>"" then j = ParseJson(r.body)
             end if
             base = Iptv_Server(Str_Of(lst.server))
             if type(j) = "roArray"
@@ -249,7 +254,9 @@ function Iptv_GroupPack(lid as string, cat as string, name as string, acct as st
                         if cat = "" or Str_Any(s.category_id) = "" or Str_Any(s.category_id) = cat
                             if out.Count() < cap
                                 sid = Str_Any(s.stream_id)
-                                out.Push({ k: lid + ":" + sid, n: Str_Of(s.name), l: Str_Of(s.stream_icon), g: name, e: Str_Of(s.epg_channel_id), t: Str_Of(s.epg_channel_id), s: lid, u: base + "/live/" + Str_Of(lst.user) + "/" + Str_Of(lst.pass) + "/" + sid + ".m3u8" })
+                                playback=base + "/live/" + Str_Of(lst.user) + "/" + Str_Of(lst.pass) + "/" + sid + ".m3u8"
+                                if acct<>"" and Str_Of(lst.server)="" then playback="rstv:"+acct+":"+sid+":live"
+                                out.Push({ k: lid + ":" + sid, n: Str_Of(s.name), l: Str_Of(s.stream_icon), g: name, e: Str_Of(s.epg_channel_id), t: Str_Of(s.epg_channel_id), s: lid, u: playback })
                                 Task_Yield(out.Count(), 200)
                             end if
                         end if
@@ -438,6 +445,10 @@ function Iptv_Load(force as boolean) as object
     if App_Lite() then Iptv_DropLeftovers()
     Iptv_LoadStep("lists")
     lists = Iptv_Lists()
+    historySources=[]
+    for each source in lists
+        historySources.Push({id:Str_Of(source.id),acct:Str_Of(source.acct)})
+    end for
     cache = "cachefs:/iptv_channels_" + Iptv_Pid() + ".json"
     base = "cachefs:/iptv_rows_" + Iptv_Pid()
     if not force
@@ -458,6 +469,7 @@ function Iptv_Load(force as boolean) as object
                             wanted[w] = true
                         end for
                     end if
+                    pack.historySources=historySources
                     return { ok: true, pack: pack, wanted: wanted, epgs: j.epgs, errors: [] }
                 end if
             end if
@@ -545,6 +557,7 @@ function Iptv_Load(force as boolean) as object
     WriteAsciiFile(cache, FormatJson({ fmt: 2, sig: Iptv_Sig(lists), at: CreateObject("roDateTime").AsSeconds(), count: pack.count, order: pack.order, counts: pack.counts, wanted: wanted.Keys(), epgs: epgs, listEpg: listEpg }))
     vodChanged = false
     if m.vod.xtream.Count() = 0 then vodChanged = Vod_Finish()
+    pack.historySources=historySources
     return { ok: true, pack: pack, wanted: wanted, epgs: epgs, errors: errors, vodChanged: vodChanged }
 end function
 
@@ -693,7 +706,7 @@ function Iptv_Epg(force as boolean, epgs as object, wanted as object) as object
     base = "cachefs:/iptv_epg_" + Iptv_Pid() + "/"
     stamp = base + "at.json"
     now = CreateObject("roDateTime").AsSeconds()
-    sig = epgs.Join(",")
+    sig = "metadata2|" + epgs.Join(",")
     if not force
         j = ParseJson(ReadAsciiFile(stamp))
         if type(j) = "roAssociativeArray" and Str_Of(j.sig) = sig and Abs(now - ToInt(j.at, 0)) < Iptv_Prefs().epgHours * 3600 and Str_Of(j.dir) <> "" and Iptv_EpgHasData(Str_Of(j.dir))
@@ -1008,7 +1021,7 @@ function Iptv_EpgParse(file as string, dir as string, wanted as object, fromT as
                     end if
                     block = Mid(s, st, en - st)
                     p = en + 12
-                    title = Iptv_Tag(block, "title").Replace(Chr(9), " ").Replace(Chr(10), " ")
+                    title = Iptv_GuideText(Iptv_Tag(block, "title"), 512)
                     desc = Iptv_Tag(block, "desc").Replace(Chr(9), " ").Replace(Chr(10), " ").Replace(Chr(13), "")
                     if Len(desc) > 320 then desc = Left(desc, 317) + "..."
                     if not matched.DoesExist(ch)
@@ -1022,10 +1035,9 @@ function Iptv_EpgParse(file as string, dir as string, wanted as object, fromT as
                         ie = Instr(ip, block, ">")
                         if ie > 0 then icon = Iptv_Unescape(Iptv_Attr(Mid(block, ip, ie - ip + 1), "src"))
                     end if
-                    cat = Iptv_Tag(block, "category").Replace(Chr(9), " ").Replace(Chr(10), " ")
-                    ep = Iptv_Tag(block, "episode-num").Replace(Chr(9), " ").Replace(Chr(10), " ")
-                    if Len(ep) > 24 then ep = ""
-                    if Instr(1, ep, ".") > 0 and Instr(1, LCase(ep), "s") = 0 then ep = Iptv_XmltvEp(ep)
+                    icon = Iptv_GuideArtwork(icon)
+                    cat = Iptv_GuideText(Iptv_Tag(block, "category"), 128)
+                    ep = Iptv_GuideEpisode(block)
                     entry = ch + Chr(9) + start1.ToStr() + Chr(9) + stop1.ToStr() + Chr(9) + title + Chr(9) + desc + Chr(9) + icon + Chr(9) + cat + Chr(9) + ep + Chr(10)
                     bufs[sh].Push(entry)
                     sizes[sh] = sizes[sh] + Len(entry)
@@ -1071,8 +1083,44 @@ function Iptv_XmltvEp(v as string) as string
     if sl > 0 then s = Left(s, sl - 1)
     sl = Instr(1, e, "/")
     if sl > 0 then e = Left(e, sl - 1)
-    if s = "" or e = "" then return ""
-    return "T" + (s.ToInt() + 1).ToStr() + ":E" + (e.ToInt() + 1).ToStr()
+    digits = CreateObject("roRegex", "^[0-9]{1,5}$", "")
+    if not digits.IsMatch(s) or not digits.IsMatch(e) then return ""
+    return "S" + (s.ToInt() + 1).ToStr() + "E" + (e.ToInt() + 1).ToStr()
+end function
+
+' Compact metadata lives alongside the existing bounded Guide records.
+function Iptv_GuideText(value as dynamic, limit as integer) as string
+    if not IsStr(value) then return ""
+    return Left(value.Replace(Chr(9), " ").Replace(Chr(10), " ").Replace(Chr(13), " ").Trim(), limit)
+end function
+
+function Iptv_GuideArtwork(value as dynamic) as string
+    if not IsStr(value) then return ""
+    value = value.Trim()
+    if Len(value)>2048 then return ""
+    valid = CreateObject("roRegex", "^https?://[^/@?# :]+(:[0-9]+)?([/?#][^ ]*)?$", "i")
+    if not valid.IsMatch(value) or Instr(1,value,Chr(9))>0 or Instr(1,value,Chr(10))>0 or Instr(1,value,Chr(13))>0 then return ""
+    return value
+end function
+
+function Iptv_GuideEpisode(block as string) as string
+    cursor = 1 : fallback = ""
+    while cursor<=Len(block)
+        start = Instr(cursor,block,"<episode-num")
+        if start=0 then exit while
+        finish = Instr(start,block,"</episode-num>")
+        if finish=0 then exit while
+        part = Mid(block,start,finish-start+14)
+        tagEnd = Instr(1,part,">")
+        if tagEnd=0 then exit while
+        system = LCase(Iptv_Attr(Left(part,tagEnd),"system"))
+        value = Iptv_GuideText(Iptv_Tag(part,"episode-num"),80)
+        if system="onscreen" and value<>"" then return value
+        if system="xmltv_ns" and fallback="" then fallback=Iptv_XmltvEp(value)
+        if system="" and fallback="" then fallback=value
+        cursor = finish+14
+    end while
+    return fallback
 end function
 
 function Iptv_Guide(ids as object, shift = 0 as integer) as object
@@ -1230,7 +1278,13 @@ function Iptv_ShortParse(body as string, shift as integer, oldest as integer) as
             a = ToInt(e.start_timestamp, 0)
             b = ToInt(e.stop_timestamp, 0)
             if a > 0 and b > a and b + shift >= oldest
-                res.Push({ a: a + shift, b: b + shift, t: Iptv_B64(Str_Of(e.title)), d: Iptv_B64(Str_Of(e.description)) })
+                icon = ""
+                for each field in ["cover", "icon", "poster", "image", "movie_image", "stream_icon"]
+                    if icon="" then icon=Iptv_GuideArtwork(e[field])
+                end for
+                episode = Iptv_GuideText(e.episode_num,80)
+                if episode="" then episode=Iptv_GuideText(e.episode,80)
+                res.Push({ a: a + shift, b: b + shift, t: Iptv_GuideText(Iptv_B64(Str_Of(e.title)),512), d: Iptv_GuideText(Iptv_B64(Str_Of(e.description)),320), c: Iptv_GuideText(e.category,128), e: episode, i: icon })
             end if
         end if
     end for
@@ -1244,25 +1298,36 @@ function Iptv_ShortParse(body as string, shift as integer, oldest as integer) as
     return clean
 end function
 
+function Iptv_ShortTarget(q as object, lists as object) as dynamic
+    key = Str_Of(q.key) : source = invalid : prefixLength = 0
+    for each lst in lists
+        prefix = Str_Of(lst.id) + ":"
+        if Str_Of(lst.type)="xtream" and Len(prefix)>prefixLength and Left(key,Len(prefix))=prefix
+            source=lst : prefixLength=Len(prefix)
+        end if
+    end for
+    if source=invalid then return invalid
+    sid=Mid(key,prefixLength+1)
+    if sid="" then return invalid
+    account=Str_Of(source.acct)<>"" and Str_Of(source.server)=""
+    if account
+        url=Rs_Base()+"/functions/v1/livetv-cloud/v1/catalog?playlistId="+source.acct.EncodeUriComponent()+"&kind=xtream&action=get_short_epg"
+    else
+        if Str_Of(source.server)="" then return invalid
+        url=Iptv_Api(source)+"&action=get_short_epg"
+    end if
+    return {id:Str_Of(q.id),url:url+"&stream_id="+sid.EncodeUriComponent()+"&limit=12",account:account}
+end function
+
 function Iptv_ShortEpg(reqs as object, shift as integer) as object
     out = { guide: {}, none: [] }
     if reqs.Count() = 0 then return out
-    byId = {}
-    for each lst in Iptv_Lists()
-        if Str_Of(lst.type) = "xtream" then byId[Str_Of(lst.id)] = lst
-    end for
+    lists = Iptv_Lists()
+    owner = Iptv_Pid() : scope = Rs_PrefScope()
     jobs = []
     for each q in reqs
-        k = Str_Of(q.key)
-        c = Instr(1, k, ":")
-        if c > 1
-            lst = byId[Left(k, c - 1)]
-            sid = Mid(k, c + 1)
-            if lst <> invalid and sid <> ""
-                api = Iptv_Server(Str_Of(lst.server)) + "/player_api.php?username=" + Str_Of(lst.user).EncodeUriComponent() + "&password=" + Str_Of(lst.pass).EncodeUriComponent()
-                jobs.Push({ id: Str_Of(q.id), url: api + "&action=get_short_epg&stream_id=" + sid.EncodeUriComponent() + "&limit=12" })
-            end if
-        end if
+        job=Iptv_ShortTarget(q,lists)
+        if job<>invalid then jobs.Push(job)
     end for
     if jobs.Count() = 0 then return out
     oldest = CreateObject("roDateTime").AsSeconds() - 10800
@@ -1271,10 +1336,18 @@ function Iptv_ShortEpg(reqs as object, shift as integer) as object
     nextJob = 0
     clock = CreateObject("roTimespan")
     while (nextJob < jobs.Count() or running.Count() > 0) and clock.TotalMilliseconds() < 25000
+        if owner<>Iptv_Pid() or scope<>Rs_PrefScope() then exit while
         while nextJob < jobs.Count() and running.Count() < 5
+            if owner<>Iptv_Pid() or scope<>Rs_PrefScope() then exit while
             job = jobs[nextJob]
             nextJob = nextJob + 1
             t = Http_Transfer(job.url, port, "VLC/3.0.20 LibVLC/3.0.20")
+            if job.account
+                headers=Rs_Headers(true)
+                for each name in headers
+                    t.AddHeader(name,headers[name])
+                end for
+            end if
             if t.AsyncGetToString()
                 running[t.GetIdentity().ToStr()] = { t: t, id: job.id, at: clock.TotalMilliseconds() }
             else
@@ -1288,7 +1361,10 @@ function Iptv_ShortEpg(reqs as object, shift as integer) as object
             if job <> invalid
                 running.Delete(rid)
                 list = []
-                if msg.GetResponseCode() = 200 then list = Iptv_ShortParse(msg.GetString(), shift, oldest)
+                if msg.GetResponseCode() = 200
+                    body=msg.GetString()
+                    if Len(body)<=4194304 then list = Iptv_ShortParse(body, shift, oldest)
+                end if
                 if list.Count() > 0 then out.guide[job.id] = list else out.none.Push(job.id)
             end if
         end if
@@ -1305,5 +1381,6 @@ function Iptv_ShortEpg(reqs as object, shift as integer) as object
     for each rid in running
         running[rid].t.AsyncCancel()
     end for
+    if owner<>Iptv_Pid() or scope<>Rs_PrefScope() then return {guide:{},none:[]}
     return out
 end function

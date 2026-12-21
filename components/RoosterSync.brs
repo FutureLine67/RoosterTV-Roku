@@ -73,11 +73,19 @@ sub Rs_ApplyPlaylistLogin(lst as object, creds as object, acct as string)
     lst.pass = Str_Of(c.pass)
 end sub
 
-function Rs_SyncPlaylists() as object
+function Rs_PlaylistOwnerCurrent(owner as dynamic) as boolean
+    if type(owner)<>"roAssociativeArray" then return true
+    return owner.profile=Iptv_Pid() and owner.scope=Rs_PrefScope()
+end function
+
+function Rs_SyncPlaylists(owner=invalid as dynamic) as object
+    if not Rs_PlaylistOwnerCurrent(owner) then return {ok:false,error:"Profile changed."}
     if not Rs_SignedIn() then return { ok: false, error: "Sign in to your RoosterTV account." }
     r = Rs_PlaylistList()
+    if not Rs_PlaylistOwnerCurrent(owner) then return {ok:false,error:"Profile changed."}
     if not r.ok then return r
     creds = Rs_AccountPlaylists()
+    if not Rs_PlaylistOwnerCurrent(owner) then return {ok:false,error:"Profile changed."}
     local = Iptv_Lists()
     keep = []
     known = {}
@@ -118,6 +126,7 @@ function Rs_SyncPlaylists() as object
         end if
     end for
     removed = known.Count()
+    if not Rs_PlaylistOwnerCurrent(owner) then return {ok:false,error:"Profile changed."}
     Iptv_SaveLists(keep)
     return { ok: true, added: added, updated: updated, removed: removed, total: r.playlists.Count() }
 end function

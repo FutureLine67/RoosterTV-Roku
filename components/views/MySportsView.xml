@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="MySportsView" extends="Group">
+  <interface>
+    <field id="config" type="assocarray" onChange="render" />
+    <field id="chosen" type="string" alwaysNotify="true" />
+    <field id="closed" type="boolean" alwaysNotify="true" />
+    <field id="navRequested" type="boolean" alwaysNotify="true" />
+    <field id="focusIndex" type="integer" value="0" />
+    <field id="focusId" type="string" />
+    <field id="watchRequested" type="string" alwaysNotify="true" />
+    <field id="refreshRequested" type="boolean" alwaysNotify="true" />
+  </interface>
+  <script type="text/brightscript" uri="pkg:/components/CalendarDates.brs" />
+  <script type="text/brightscript" uri="pkg:/components/views/MySportsView.brs" />
+  <children>
+    <Rectangle translation="[144,0]" width="1776" height="1080" color="0x17181CFF" />
+    <Timer id="holdTimer" duration="0.65" repeat="false" />
+    <Group id="tabs" translation="[228,44]" />
+    <Group id="viewport" translation="[228,134]" clippingRect="[0,0,1600,850]">
+      <Group id="content" />
+    </Group>
+    <Group id="footer" translation="[228,1000]" />
+  </children>
+</component>

@@ -109,7 +109,10 @@ sub execute()
         for each x in vod
             if not seen.DoesExist(x.url)
                 seen[x.url] = true
-                added.Push(Stream_Build({ name: x.name, title: x.desc, behaviorHints: { filename: x.filename } }, x.url, { name: "IPTV", logo: "", order: -1 }, rules, sizeBadges))
+                vodStream = Stream_Build({ name: x.name, title: x.desc, behaviorHints: { filename: x.filename } }, x.url, { name: "IPTV", logo: "", order: -1 }, rules, sizeBadges)
+                vodStream.iptvVod = true
+                vodStream.audioLang = Str_Of(x.audioLang)
+                added.Push(vodStream)
             end if
         end for
         if added.Count() > 0

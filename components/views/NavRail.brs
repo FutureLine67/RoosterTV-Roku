@@ -21,12 +21,17 @@ sub Nav_Build()
     m.entries.removeChildrenIndex(m.entries.getChildCount(), 0)
     m.defs = [{ id: "profile", label: L("Perfil"), icon: "", y: 56, my: 52 }]
     items = [{ id: "home", label: L("Inicio"), icon: "pkg:/images/ic_home.png" }]
-    if m.top.live then items.Push({ id: "live", label: L("En vivo"), icon: "pkg:/images/ic_live.png" })
     items.Push({ id: "search", label: L("Buscar"), icon: "pkg:/images/ic_search.png" })
     if m.top.discover then items.Push({ id: "discover", label: L("Descubrir"), icon: "pkg:/images/ic_discover.png" })
     items.Push({ id: "library", label: L("Biblioteca"), icon: "pkg:/images/ic_library.png" })
+    if m.top.live
+        items.Push({ id: "calendar", label: "Calendar", icon: "pkg:/images/ic_calendar.png" })
+        items.Push({ id: "live", label: "Live TV", icon: "pkg:/images/ic_live.png" })
+        items.Push({ id: "local", label: "Local", icon: "pkg:/images/ic_local.png" })
+        items.Push({ id: "sports", label: "Sports", icon: "pkg:/images/ic_sports.png" })
+    end if
     items.Push({ id: "settings", label: L("Ajustes"), icon: "pkg:/images/ic_settings.png" })
-    y = 400
+    y = 520 - Int(items.Count() * 46)
     gap = 104
     my = 180 + Int((872 - ((items.Count() - 1) * gap + 76)) / 2)
     for each it in items
@@ -87,6 +92,13 @@ sub Nav_Build()
         label.font = "font:MediumBoldSystemFont"
         label.text = d.label
         label.visible = false
+        if d.id = "calendar"
+            divider = g.createChild("Rectangle")
+            divider.translation = [18, 84]
+            divider.width = 40
+            divider.height = 2
+            divider.color = "0x3A3A44FF"
+        end if
         m.nodes.Push({ group: g, pill: pill, icon: icon, initial: initial, label: label })
     end for
     if m.index <> invalid and m.index >= m.defs.Count() then m.index = m.defs.Count() - 1

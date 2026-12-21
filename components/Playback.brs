@@ -547,6 +547,7 @@ function episodeLabelFor(season as object, v as object) as string
 end function
 
 sub playMain()
+    if CalendarPlaySelection() then return
     pick = m.ctx.cwPick
     m.ctx.cwPick = invalid
     if type(pick) = "roAssociativeArray" and isSeries() and not m.ctx.fromStart
@@ -594,6 +595,7 @@ sub pickEpisodeById(videoId as string)
 end sub
 
 sub pickEpisodeVideo(season as object, v as object)
+    m.ctx.calendarVideo=""
     m.ctx.episodeLabel = episodeLabelFor(season, v)
     m.ctx.episodeMeta = { name: episodeTitle(v), overview: Str_OneLine(v.overview), thumbnail: Str_Of(v.thumbnail) }
     ids = []
@@ -1209,6 +1211,8 @@ sub showPlayer(index as integer)
     m.player.partyEnabled = true
     m.player.extraSubs = currentExternalSubs()
     m.player.loadDetails = Bool_Of(St_Pref("loadDetails"), true)
+    audioPreference = Str_Of(St_Pref("audioLang"))
+    if type(m.ctx.playingStream) = "roAssociativeArray" and m.ctx.playingStream.iptvVod = true then audioPreference = "system"
     m.player.info = {
         title: title
         logo: Logo_Local(m.ctx.logo)
@@ -1216,7 +1220,7 @@ sub showPlayer(index as integer)
         description: description
         background: m.ctx.background
         isSeries: isSeries()
-        audioLang: Str_Of(St_Pref("audioLang"))
+        audioLang: audioPreference
         audioLang2: Str_Of(St_Pref("audioLang2"))
         subLang: Str_Of(St_Pref("subLang"))
         subLang2: Str_Of(St_Pref("subLang2"))
@@ -1863,7 +1867,7 @@ sub saveProgress_Run()
         Cloud_SaveSpot(Str_Of(m.ctx.videoId), current, total)
         return
     end if
-    if not m.prefs.continueWatching or current < 10 then return
+    if not m.prefs.continueWatching or current < 10 or Vod_IsRef(Str_Of(m.ctx.metaId)) then return
     kind = LCase(Str_Of(m.ctx.kind))
     if kind = "tv" or kind = "channel" or kind = "channels" or kind = "events" or kind = "live" then return
     if total > 0 and current > total * 0.95

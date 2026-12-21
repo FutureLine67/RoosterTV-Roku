@@ -40,7 +40,7 @@ sub init()
     Iptv_FontSizes(m.top, { topTitle: 36, topGroup: 30, clock: 26, topStatus: 24, chLine: 25, liveText: 20, infoTitle: 50, infoLine: 25, infoDesc: 24, previewHint: 24, dayLabel: 26, status: 30, ovGroup: 32, ovHint: 22, gpTitle: 32, gpHint: 22 })
     m.topTitle.text = L("TV en vivo")
     m.liveText.text = L("EN VIVO")
-    m.previewHint.text = L("La vista previa empieza al quedarte en un canal.")
+    m.previewHint.text = "Press OK on a channel to preview"
     m.accent = "0x7C4DFFFF"
     if m.global.hasField("accent") then m.accent = m.global.accent
     m.win = 7200
@@ -59,6 +59,7 @@ sub init()
     m.cats = []
     m.catLoaded = ""
     m.catWant = ""
+    m.catSelection = invalid
     m.rsStartup = true
     m.epgLoading = false
     m.epgReady = false
@@ -78,6 +79,7 @@ sub init()
     Live_Layout()
     Live_ResetWindow()
     Groups_Init()
+    GuideRail_Init()
     Watch_Init()
     m.video.observeField("state", "onVideoState")
 end sub
@@ -96,7 +98,10 @@ end sub
 sub Live_Layout()
     spec = Iptv_SizeSpec(Str_Of(m.prefs.size))
     sig = Str_Of(m.prefs.size) + Bool_Of(m.prefs.nums, true).ToStr() + Bool_Of(m.prefs.logos, true).ToStr() + Bool_Of(m.prefs.names, true).ToStr() + Bool_Of(m.prefs.twoLine, false).ToStr() + Bool_Of(m.prefs.times, true).ToStr()
-    if m.layoutSig = sig then return
+    if m.layoutSig = sig
+        Live_ApplyPreviewPref()
+        return
+    end if
     m.layoutSig = sig
     m.spec = spec
     xx = 16
@@ -117,10 +122,11 @@ sub Live_Layout()
     end if
     m.cw = xx + 8
     if m.cw < 110 then m.cw = 110
-    m.gx0 = 112 + m.cw + 10
+    m.channelX = 568
+    m.gx0 = m.channelX + m.cw + 10
     m.gx1 = 1824
     m.pps = (m.gx1 - m.gx0) / m.win
-    m.rowY0 = 492
+    m.rowY0 = 426
     m.rowStep = spec.step
     m.rowH = spec.h
     m.nRows = Int((1064 - m.rowY0) / m.rowStep)
@@ -196,6 +202,8 @@ function Live_ProfileChanged() as boolean
     if m.loadedPid = invalid then m.loadedPid = pid
     if m.loadedPid = pid then return false
     m.loadedPid = pid
+    m.pendingCategory=invalid : m.pendingPlay=invalid : m.pendingPlayOwner=invalid
+    m.guideQuery = ""
     m.loaded = false
     m.guide = {}
     m.guideAsked = {}
@@ -209,6 +217,11 @@ function Live_ProfileChanged() as boolean
     m.catLoaded = ""
     m.catWant = ""
     Live_PrefsLoad()
+    m.groups = []
+    m.groupLabel = ""
+    m.groupIdx = 0
+    m.railSel = 0
+    m.railTop = 0
     Live_Layout()
     Live_FavLoad()
     Live_Load(false)
@@ -216,6 +229,7 @@ function Live_ProfileChanged() as boolean
 end function
 
 function Live_Recent() as object
+    if m.historyScope=Rs_PrefScope() and type(m.historyMapped)="roArray" and not Bool_Of(m.lazy,false) then return m.historyMapped
     v = St_Get("iptvRecent_" + St_ActiveProfile().id, invalid)
     if type(v) = "roArray" then return v
     return []
@@ -225,10 +239,24 @@ sub Live_AddRecent(key as string)
     if key = "" then return
     out = [key]
     for each k in Live_Recent()
-        if k <> key and out.Count() < 20 then out.Push(k)
+        if k <> key and out.Count() < 30 then out.Push(k)
     end for
     St_Set("iptvRecent_" + St_ActiveProfile().id, out)
     m.top.event = { action: "channels" }
+end sub
+
+sub Live_RecordPlayingHistory()
+    if m.mode <> "watch" or not m.top.active or m.video.state <> "playing" then return
+    if Str_Of(m.historyPid) <> Str_Of(St_ActiveProfile().id) then return
+    if m.playingKey = "" or m.historyRecordedKey = m.playingKey then return
+    c = Live_PlayingChan()
+    if c = invalid then return
+    m.historyRecordedKey = m.playingKey
+    adult = CreateObject("roRegex", "\bxxx\b|\badult\b|\bporn", "i")
+    isAdult=adult.IsMatch(Str_Of(c.g) + " " + Str_Of(c.n))
+    Live_AccountHistoryWatched(c,not isAdult)
+    if isAdult then return
+    Live_AddRecent(m.playingKey)
 end sub
 
 function Live_Name(c as object) as string
@@ -283,6 +311,18 @@ sub onReload()
     if m.top.active or m.top.reload then Live_Load(true)
 end sub
 
+function Live_CategoryMode(lists as object,pending as dynamic) as boolean
+    for each lst in lists
+        if lst.on<>false and Str_Of(lst.type)="xtream" then return true
+    end for
+    ' A discovered M3U channel must load its source before the pending handoff.
+    ' The full-lineup path has no category-completion callback.
+    if type(pending)="roAssociativeArray" and type(pending.category)="roAssociativeArray"
+        if Bool_Of(pending.category.m3u,false) then return true
+    end if
+    return false
+end function
+
 sub Live_Load(force as boolean)
     ' Coalesce repeated refreshes while importing the current profile.
     if force and m.loading and m.loadTask <> invalid and m.loadedPid = Str_Of(St_ActiveProfile().id)
@@ -311,12 +351,10 @@ sub Live_Load(force as boolean)
     m.loadTask = CreateObject("roSGNode", "IptvTask")
     ' An Xtream account can hold thousands of channels. Read the category names
     ' first, then only the channels of the category the viewer opens.
-    m.lazy = false
     lists = Iptv_Lists()
-    for each lst in lists
-        if lst.on <> false and Str_Of(lst.type) = "xtream" then m.lazy = true
-    end for
+    m.lazy=Live_CategoryMode(lists,m.pendingCategory)
     if m.lazy
+        Live_Render()
         m.loadTask.mode = "cats"
         m.loadTask.observeField("result", "onCatsDone")
         m.loadTask.control = "RUN"
@@ -339,16 +377,37 @@ sub onCatsDone(event as object)
     m.loading = false
     if Live_RunQueuedRefresh() then return
     r = task.result
+    previousGroup=m.groupIdx
     m.cats = []
     if type(r) = "roAssociativeArray" and type(r.cats) = "roArray" then m.cats = r.cats
-    m.catLoaded = ""
     m.loaded = true
     if m.cats.Count() = 0
+        if m.pendingCategory<>invalid
+            pending=m.pendingCategory : m.pendingCategory=invalid : Live_CategoryUnavailable(pending)
+        end if
         m.status.text = L("No se pudieron leer las categorías. Presiona Atrás e inténtalo otra vez.")
         m.status.visible = true
         Live_Render()
         return
     end if
+    if m.pendingCategory<>invalid
+        pending=m.pendingCategory : m.pendingCategory=invalid
+        Live_BuildGroups() : Live_PlayCategory(pending,false)
+        return
+    end if
+    ' A late account sync refreshes category names after the viewer has already
+    ' opened one. Keep that source/category and search, then refresh only its
+    ' channels instead of resetting the Guide to empty Favorites.
+    retained=GuideRail_CategoryIndex(m.cats,m.catSelection)
+    if retained>=0 and m.all.Count()>0
+        Live_BuildGroups()
+        if previousGroup<2 then m.groupIdx=previousGroup else m.groupIdx=retained+2
+        m.groupLabel=m.groups[m.groupIdx].label
+        m.catLoaded=""
+        Live_LoadCat(m.groups[retained+2],true)
+        return
+    end if
+    m.catLoaded = "" : m.catSelection=invalid
     m.groupIdx = 0
     m.groupLabel = ""
     Live_BuildGroups()
@@ -359,19 +418,75 @@ sub onCatsDone(event as object)
     m.allGroups = []
     m.view = []
     Live_Render()
-    Groups_Open()
+    GuideRail_Open()
 end sub
 
-sub Live_LoadCat(grp as object)
+sub Live_CategoryUnavailable(owner as dynamic)
+    action="localUnavailable"
+    if type(owner)="roAssociativeArray"
+        if Str_Of(owner.client)="sports" then action="sportsUnavailable"
+        if Str_Of(owner.client)="calendar" then action="calendarUnavailable"
+    end if
+    m.top.event={action:action}
+end sub
+
+sub Live_CancelCategoryPlay(client as string)
+    categoryPending=false
+    if type(m.pendingCategory)="roAssociativeArray" then categoryPending=client="" or Str_Of(m.pendingCategory.client)=client
+    if type(m.pendingPlayOwner)="roAssociativeArray"
+        if Bool_Of(m.pendingPlayOwner.category,false) then categoryPending=categoryPending or client="" or Str_Of(m.pendingPlayOwner.client)=client
+    end if
+    if not categoryPending then return
+    m.pendingCategory=invalid : m.pendingPlay=invalid : m.pendingPlayOwner=invalid
+    if m.loadTask<>invalid
+        m.loadTask.unobserveField("channels") : m.loadTask.unobserveField("result")
+        m.loadTask.control="STOP" : m.loadTask=invalid
+    end if
+    m.loading=false : m.loaded=false : m.status.visible=false
+end sub
+
+sub Live_PlayCategory(cmd as object,refresh=true as boolean)
+    if Str_Of(cmd.scope)<>Rs_PrefScope() or Str_Of(cmd.profile)<>Iptv_Pid() then return
+    if type(cmd.category)<>"roAssociativeArray" then return
+    key=Str_Of(cmd.key)
+    for index=0 to m.cats.Count()-1
+        category=m.cats[index]
+        if Str_Of(category.lid)=Str_Of(cmd.category.lid) and Str_Of(category.cat)=Str_Of(cmd.category.cat)
+            label=Str_Of(category.label)
+            if m.hiddenGroups.DoesExist(label) or (m.locks.DoesExist(label) and not m.unlocked.DoesExist(label))
+                Live_CategoryUnavailable(cmd) : return
+            end if
+            same=false
+            if type(m.catSelection)="roAssociativeArray" then same=Str_Of(m.catSelection.lid)=Str_Of(category.lid) and Str_Of(m.catSelection.cat)=Str_Of(category.cat)
+            m.groupIdx=index+2 : m.groupLabel=label
+            if same and m.loaded and m.keyIndex<>invalid and m.keyIndex.DoesExist(key)
+                Live_ApplyGroup(false) : Live_PlayKey(key)
+            else
+                m.pendingPlay=key
+                m.pendingPlayOwner={profile:Iptv_Pid(),scope:Rs_PrefScope(),category:true,client:Str_Of(cmd.client)}
+                Live_LoadCat({id:"cat",label:label,cat:category},true)
+            end if
+            return
+        end if
+    end for
+    if refresh
+        m.pendingCategory=cmd : Live_Load(false)
+    else
+        Live_CategoryUnavailable(cmd)
+    end if
+end sub
+
+sub Live_LoadCat(grp as object,force=false as boolean)
     cat = grp.cat
     if type(cat) <> "roAssociativeArray" then return
     ' Picking the category that is already in memory must not read it again.
-    if Str_Of(m.catLoaded) = grp.label and m.all.Count() > 0
+    if not force and Str_Of(m.catLoaded) = grp.label and m.all.Count() > 0
         m.groupLabel = grp.label
         Live_ApplyGroup(true)
         return
     end if
     m.catWant = grp.label
+    m.catSelection={lid:Str_Of(cat.lid),cat:Str_Of(cat.cat)}
     m.loaded = false
     m.loading = true
     m.status.text = L("Cargando canales...")
@@ -393,7 +508,13 @@ sub onGroupDone(event as object)
     if m.loadTask = invalid or not task.isSameNode(m.loadTask) then return
     m.loading = false
     if Live_RunQueuedRefresh() then return
+    ' A category task publishes channels but does not run the XMLTV loader.
+    ' Release its EPG gate so visible channels can request short programme data.
+    m.epgLoading = false
+    m.epgReady = true
     if m.all.Count() = 0 then m.loaded = true
+    Live_AskGuide()
+    Live_Render()
 end sub
 
 sub onVodReady()
@@ -420,6 +541,10 @@ sub onChannels_Run(event as object)
     m.loading = false
     m.loaded = true
     Live_Unpack(r)
+    m.historySources=[]
+    if type(r.historySources)="roArray" then m.historySources=r.historySources
+    Live_AccountHistoryMap()
+    Live_AccountHistoryRequest()
     m.epgLoading = true
     m.epgReady = false
     m.epgText = ""
@@ -443,7 +568,16 @@ sub onChannels_Run(event as object)
     if m.pendingPlay <> invalid
         key = m.pendingPlay
         m.pendingPlay = invalid
-        Live_PlayKey(key)
+        owner=m.pendingPlayOwner : m.pendingPlayOwner=invalid
+        if type(owner)<>"roAssociativeArray" or (Str_Of(owner.profile)=Iptv_Pid() and Str_Of(owner.scope)=Rs_PrefScope())
+            category=false
+            if type(owner)="roAssociativeArray" then category=Bool_Of(owner.category,false)
+            if category and (m.keyIndex=invalid or not m.keyIndex.DoesExist(key))
+                Live_CategoryUnavailable(owner)
+            else
+                Live_PlayKey(key)
+            end if
+        end if
     else
         Live_StartLast()
     end if
@@ -682,7 +816,7 @@ sub Live_AskGuide()
     m.guideStart = now
     m.guideTask = CreateObject("roSGNode", "IptvTask")
     m.guideTask.mode = "guide"
-    m.guideTask.params = { ids: ids, keys: keys, shift: ToInt(m.prefs.epgShift, 0) * 60 }
+    m.guideTask.params = { ids: ids, keys: keys, shift: ToInt(m.prefs.epgShift, 0) * 60, categoryOnly: Bool_Of(m.lazy,false) }
     m.guideTask.observeField("result", "onGuide")
     m.guideTask.control = "RUN"
 end sub
@@ -736,6 +870,7 @@ end function
 ' Called from the Sports list: find the guide airing of a game and the channels
 ' that carry it. Runs on this screen so it uses the guide already in memory.
 function Live_MatchGame(event as object) as object
+    if Live_ProfileChanged() then return {ok:true,matches:[]}
     channels = []
     guide = {}
     if type(m.keyIndex) = "roAssociativeArray"
@@ -743,7 +878,10 @@ function Live_MatchGame(event as object) as object
             c = Live_Rec(m.keyIndex[key])
             if c <> invalid
                 k = Str_Of(c.k)
-                if k <> ""
+                group=Str_Of(c.g)
+                visible=not m.hidden.DoesExist(k) and not m.hiddenGroups.DoesExist(group)
+                if m.locks.DoesExist(group) and not m.unlocked.DoesExist(group) then visible=false
+                if k <> "" and visible
                     channels.Push({ key: k, name: Live_Name(c) })
                     guide[k] = Live_Progs(c)
                 end if
@@ -806,7 +944,7 @@ sub Live_BuildRows()
     if Bool_Of(m.prefs.twoLine, false) then nameLines = 2
     for r = 0 to m.nRows - 1
         g = m.rows.createChild("Group")
-        g.translation = [112, m.rowY0 + r * m.rowStep]
+        g.translation = [m.channelX, m.rowY0 + r * m.rowStep]
         ring = g.createChild("Poster")
         ring.uri = "pkg:/images/focus_ring.9.png"
         ring.translation = [-5, -5]
@@ -853,7 +991,7 @@ sub Live_BuildRows()
         star.uri = "pkg:/images/ic_star.png"
         star.blendColor = "0xFFC94DFF"
         cellsG = g.createChild("Group")
-        cellsG.translation = [m.gx0 - 112, 0]
+        cellsG.translation = [m.gx0 - m.channelX, 0]
         m.rowNodes.Push({ g: g, ring: ring, bg: bg, logo: logo, num: num, name: name, star: star, cellsG: cellsG, cells: [] })
     end for
 end sub
@@ -920,6 +1058,7 @@ function Live_DayWord(t as integer) as string
 end function
 
 sub Live_Render()
+    GuideRail_Render()
     Live_RenderTop()
     Live_RenderTimes()
     now = Live_Now()
@@ -1034,14 +1173,14 @@ sub Live_RenderTimes()
         m.timeLabels = []
         for k = 0 to 3
             lb = m.times.createChild("Label")
-            lb.translation = [m.gx0 + Int(k * 1800 * m.pps) + 10, 440]
+            lb.translation = [m.gx0 + Int(k * 1800 * m.pps) + 10, 352]
             lb.height = 44
             lb.width = 300
             lb.vertAlign = "center"
             Iptv_SetFont(lb, 24, true)
             lb.color = "0xA9A9B8FF"
             tick = m.times.createChild("Rectangle")
-            tick.translation = [m.gx0 + Int(k * 1800 * m.pps), 448]
+            tick.translation = [m.gx0 + Int(k * 1800 * m.pps), 360]
             tick.width = 2
             tick.height = 28
             tick.color = "0x34343FFF"
@@ -1148,8 +1287,8 @@ sub Live_RenderInfo()
     end if
     m.liveBadge.visible = isLive
     m.liveText.visible = isLive
-    m.liveBadge.translation = [348 + cw + 18, 116]
-    m.liveText.translation = [348 + cw + 18, 116]
+    m.liveBadge.translation = [412 + cw + 18, 72]
+    m.liveText.translation = [412 + cw + 18, 72]
 end sub
 
 sub onClockTimer()
@@ -1170,8 +1309,6 @@ end function
 
 sub Live_SchedulePreview()
     m.previewTimer.control = "stop"
-    if m.mode <> "guide" or m.zone <> "grid" or not Bool_Of(m.prefs.preview, true) then return
-    m.previewTimer.control = "start"
 end sub
 
 sub onPreviewTimer()
@@ -1198,6 +1335,8 @@ sub Live_PlayAlt(c as object, idx as integer)
     alts = Live_Alts(c)
     if idx < 0 or idx >= alts.Count() then idx = 0
     if m.playingKey <> "" and m.playingKey <> c.k and m.mode = "watch" then m.prevKey = m.playingKey
+    if m.playingKey <> c.k then m.historyRecordedKey = ""
+    m.historyPid = Str_Of(St_ActiveProfile().id)
     m.playingKey = c.k
     m.altIdx = idx
     m.attempt = 0
@@ -1277,6 +1416,7 @@ sub Live_StopVideo()
     if m.prebufferTimer <> invalid then m.prebufferTimer.control = "stop"
     m.video.control = "stop"
     m.video.content = invalid
+    m.video.visible = false
     m.playingKey = ""
     m.watchdog.control = "stop"
     m.retryTimer.control = "stop"
@@ -1294,6 +1434,7 @@ sub onVideoState()
     if st = "error" or (st = "finished" and m.playingKey <> "")
         Live_Trouble(st = "error")
     else if st = "playing"
+        Live_RecordPlayingHistory()
         m.video.visible = true
         m.buffering = 0
         Live_ApplyTracks()
@@ -1428,8 +1569,38 @@ end sub
 sub Live_PlayKey(key as string)
     if not m.loaded
         m.pendingPlay = key
+        m.pendingPlayOwner={profile:Iptv_Pid(),scope:Rs_PrefScope()}
         if not m.loading then Live_Load(false)
         return
+    end if
+    if Left(key, 9) = "calendar|"
+        canonical=Mid(key,10) : fields=canonical.Split("|")
+        if fields.Count()<3 then return
+        lists=Iptv_Lists()
+        resolved=GuideCalendar_Find(m.all,lists,"",canonical)
+        key=resolved.key
+        ' Keep a unique legacy name/guide fallback only for a missing source.
+        known=false
+        for each playlist in lists
+            if Str_Of(playlist.id)=fields[0] or Str_Of(playlist.acct)=fields[0] then known=true
+        end for
+        if key="" and not known
+            epgId=LCase(fields[1]) : names=[]
+            for fieldIndex=2 to fields.Count()-1
+                names.Push(fields[fieldIndex])
+            end for
+            name=LCase(names.Join("|")) : matched=""
+            for each line in m.all
+                channel=line.Split(Chr(9))
+                if channel.Count()>=6 and LCase(channel[1])=name
+                    if epgId="" or epgId=LCase(channel[5])
+                        if matched<>"" then return
+                        matched=channel[0]
+                    end if
+                end if
+            end for
+            key=matched
+        end if
     end if
     if m.keyIndex = invalid or not m.keyIndex.DoesExist(key) then return
     idx = m.keyIndex[key]
@@ -1438,6 +1609,7 @@ sub Live_PlayKey(key as string)
         if m.view[i] = idx then vp = i
     end for
     if vp < 0
+        m.guideQuery = ""
         m.groupIdx = Groups_Find("all")
         Live_ApplyGroup(false)
         for i = 0 to m.view.Count() - 1
@@ -1460,7 +1632,9 @@ sub onCommand()
     if cmd = invalid then return
     action = Str_Of(cmd.action)
     key = Str_Of(cmd.key)
-    if action = "fav"
+    if action = "guideSearch"
+        GuideRail_Search(Str_Of(cmd.query))
+    else if action = "fav"
         Live_FavToggle(key)
         Live_BuildGroups()
         Live_ApplyGroup(false)
@@ -1468,6 +1642,10 @@ sub onCommand()
         m.top.event = { action: "channels" }
     else if action = "play"
         Live_PlayKey(key)
+    else if action = "playCategory"
+        Live_PlayCategory(cmd)
+    else if action="cancelCategoryPlay"
+        Live_CancelCategoryPlay(Str_Of(cmd.client))
     else if action = "refresh"
         onReload()
     else if action = "screen"
@@ -1623,12 +1801,13 @@ function Live_Options() as object
             end for
         end if
     end if
-    return { action: "options", key: c.k, name: Live_Name(c), original: Str_Of(c.n), renamed: m.names.DoesExist(c.k), fav: m.favs.DoesExist(c.k), hidden: m.hidden.DoesExist(c.k), watch: m.mode = "watch", audio: audio, subs: subs, captions: m.video.globalCaptionMode, group: Str_Of(c.g), alts: Live_Alts(c).Count(), prev: m.prevKey <> "", screen: Screen_Mode("live") }
+    return { action: "options", key: c.k, airing:Live_CalendarAiring(c), name: Live_Name(c), original: Str_Of(c.n), renamed: m.names.DoesExist(c.k), fav: m.favs.DoesExist(c.k), hidden: m.hidden.DoesExist(c.k), watch: m.mode = "watch", audio: audio, subs: subs, captions: m.video.globalCaptionMode, group: Str_Of(c.g), alts: Live_Alts(c).Count(), prev: m.prevKey <> "", screen: Screen_Mode("live") }
 end function
 
 function onKeyEvent(key as string, press as boolean) as boolean
     m.global.setField("uiAct", "LiveScreen.onKeyEvent")
     if not press then return false
+    if m.zone = "rail" then return GuideRail_Key(key)
     if m.zone = "groups" then return Groups_Key(key)
     if m.mode = "watch" then return Watch_Key(key)
     if key = "options"
@@ -1642,7 +1821,7 @@ function Live_GridKey(key as string) as boolean
     c = Live_Chan(m.sel)
     if c = invalid
         if key = "left"
-            Groups_Open()
+            GuideRail_Open()
             return true
         end if
         if key = "back"
@@ -1705,17 +1884,22 @@ function Live_GridKey(key as string) as boolean
             if m.winStart = base and m.focusT < Live_Now() then m.focusT = Live_Now()
             Live_Render()
         else
-            Groups_Open()
+            GuideRail_Open()
         end if
         return true
     else if key = "OK" or key = "play"
         now = Live_Now()
         if key = "OK" and fi >= 0 and not cells[fi].gap and cells[fi].a > now
             cell = cells[fi]
-            m.top.event = { action: "remind", key: c.k, channel: Live_Name(c), logo: Str_Of(c.l), title: Str_Of(cell.t), a: cell.a, b: cell.b, set: m.remind.DoesExist(c.k + "|" + cell.a.ToStr()) }
+            m.top.event = { action: "remind", key: c.k, airing:Live_CalendarAiring(c,cell), channel: Live_Name(c), logo: Str_Of(c.l), title: Str_Of(cell.t), a: cell.a, b: cell.b, set: m.remind.DoesExist(c.k + "|" + cell.a.ToStr()) }
             return true
         end if
-        Watch_Start()
+        if key = "OK" and Bool_Of(m.prefs.preview,true) and c.k<>m.playingKey
+            Live_PlayChannel(c,true)
+            Live_Render()
+        else
+            Watch_Start()
+        end if
         return true
     else if key = "back"
         if m.winStart > Live_Now() - (Live_Now() mod 1800)
@@ -1734,8 +1918,8 @@ sub onArtImg()
     st = m.artImg.loadStatus
     if not m.artEpg or m.artImg.uri = "" then return
     bad = st = "failed"
-    if st = "ready" and m.artImg.bitmapWidth > 0 and m.artImg.bitmapWidth * 10 > m.artImg.bitmapHeight * 9 then bad = true
-    if st = "ready" and m.artImg.bitmapHeight > 0 and m.artImg.bitmapHeight < 200 then bad = true
+    ' Provider artwork can be a landscape still or a small poster. Keep valid
+    ' images fitted inside the existing artwork box; only failed loads fall back.
     if bad
         m.artBad[m.artImg.uri] = true
         m.artImg.visible = false
@@ -1797,25 +1981,145 @@ function Live_OptionsData(arg = invalid as dynamic) as object
 end function
 
 
+function Live_LocalVisible(c as object) as boolean
+    if m.hidden.DoesExist(c.k) then return false
+    group=Str_Of(c.g)
+    return group="" or (not m.hiddenGroups.DoesExist(group) and not (m.locks.DoesExist(group) and not m.unlocked.DoesExist(group)))
+end function
+
+function Live_CalendarChannel(target as object) as object
+    if Live_ProfileChanged() then return {key:""}
+    key=Str_Of(target.key) : canonical=Str_Of(target.calendarChannel)
+    if Left(key,9)="calendar|" then canonical=Mid(key,10) : key=""
+    resolved=GuideCalendar_Find(m.all,Iptv_Lists(),key,canonical)
+    if resolved.key="" and canonical<>"" then resolved.key=GuideCalendar_LegacyFind(m.all,Iptv_Lists(),canonical)
+    if resolved.key<>"" and type(m.keyIndex)="roAssociativeArray" and m.keyIndex.DoesExist(resolved.key)
+        fields=m.all[m.keyIndex[resolved.key]].Split(Chr(9))
+        group=fields[2]
+        if not m.hidden.DoesExist(resolved.key) and not m.hiddenGroups.DoesExist(group)
+            if not m.locks.DoesExist(group) or m.unlocked.DoesExist(group) then return resolved
+        end if
+    end if
+    return {key:""}
+end function
+
+function Live_LocalDiscoveryInfo() as object
+    Live_ProfileChanged()
+    blocked={}
+    for each group in m.locks
+        if not m.unlocked.DoesExist(group) then blocked[group]=true
+    end for
+    lazy=Bool_Of(m.lazy,false)
+    signature=[]
+    for each source in Iptv_Lists()
+        if source.on<>false and Str_Of(source.type)="xtream" then lazy=true
+        signature.Push([Str_Of(source.id),Str_Of(source.acct),Str_Of(source.type),Str_Of(source.url),Str_Of(source.server),Str_Of(source.user),Bool_Of(source.on,true)])
+    end for
+    return {lazy:lazy,hidden:m.hidden,hiddenGroups:m.hiddenGroups,blocked:blocked,signature:FormatJson(signature)}
+end function
+
+' Visit a small slice per timer tick; no second full provider index is retained.
+function Live_LocalBatch(stations as object, start as integer) as object
+    if start=0
+        m.localRules=[]
+        for each station in stations
+            m.localRules.Push(Stn_Rule(station))
+        end for
+        m.localWords=CreateObject("roRegex","[^A-Z0-9]+","")
+    end if
+    hits=[]
+    finishIndex=start+100
+    if finishIndex>m.all.Count() then finishIndex=m.all.Count()
+    for index=start to finishIndex-1
+        c=Live_Rec(index)
+        if c<>invalid and Live_LocalVisible(c)
+            words=Stn_Normalize(Live_Name(c)+" "+Str_Of(c.e)+" "+Str_Of(c.g),m.localWords)
+            for station=0 to m.localRules.Count()-1
+                score=Stn_ScoreWords(m.localRules[station],words)
+                if score>0 then hits.Push({station:station,key:Str_Of(c.k),name:Live_Name(c),logo:Str_Of(c.l),sortkey:Right("000"+(1000-score).ToStr(),3)+Right("0000000"+index.ToStr(),7)})
+            end for
+        end if
+    end for
+    return {hits:hits,next:finishIndex,done:finishIndex>=m.all.Count()}
+end function
+
+function Live_LocalSearch(query as string, start as integer) as object
+    hits=[] : term=UCase(query.Trim()) : finishIndex=start+200
+    if finishIndex>m.all.Count() then finishIndex=m.all.Count()
+    if term<>""
+        for index=start to finishIndex-1
+            c=Live_Rec(index)
+            if c<>invalid and Live_LocalVisible(c)
+                if Instr(1,UCase(Live_Name(c)+" "+Str_Of(c.e)+" "+Str_Of(c.g)),term)>0 then hits.Push({key:Str_Of(c.k),name:Live_Name(c),logo:Str_Of(c.l)})
+            end if
+        end for
+    end if
+    return {hits:hits,next:finishIndex,done:term="" or finishIndex>=m.all.Count()}
+end function
+
 function Live_LocalMatches(item as object) as object
-    results = []
-    if type(m.keyIndex) <> "roAssociativeArray" then return results
-    splitCall = UCase(item.callsign).Split("-")
-    callsign = Str_Of(splitCall[0])
-    city = UCase(item.city)
-    network = UCase(item.network)
-    words = CreateObject("roRegex", "[^A-Z0-9]+", "")
-    for each key in m.keyIndex
-        c = Live_Rec(m.keyIndex[key])
-        if c <> invalid
-            text = UCase(Live_Name(c) + " " + Str_Of(c.e))
-            terms = " " + words.ReplaceAll(text, " ") + " "
-            exact = Len(callsign) >= 3 and Instr(1, terms, " " + callsign + " ") > 0
-            affiliate = Len(network) > 1 and Instr(1, terms, " " + network + " ") > 0
-            if (item.main and exact) or (affiliate and (exact or (Len(city) > 2 and Instr(1, text, city) > 0)))
-                results.Push({ key: Str_Of(c.k), name: Live_Name(c), logo: Str_Of(c.l) })
+    results=[]
+    if type(m.keyIndex)<>"roAssociativeArray" then return results
+    rule=Stn_Rule(item)
+    for index=0 to m.all.Count()-1
+        c=Live_Rec(index)
+        if c<>invalid
+            if Live_LocalVisible(c)
+                score=Stn_Score(rule,Live_Name(c)+" "+Str_Of(c.e)+" "+Str_Of(c.g))
+                if score>0
+                    sortKey=Right("000"+(1000-score).ToStr(),3)+Right("0000000"+index.ToStr(),7)
+                    results.Push({key:Str_Of(c.k),name:Live_Name(c),logo:Str_Of(c.l),sortkey:sortKey})
+                end if
             end if
         end if
     end for
+    results.SortBy("sortkey")
     return results
+end function
+
+function Live_NetworkMatches(network as object) as object
+    results = []
+    if type(m.keyIndex) <> "roAssociativeArray" then return results
+    excluded = ["replay", "replays", "24 7", "classic", "vault", "encore", "highlights"]
+    for each word in network.exclude
+        excluded.Push(word)
+    end for
+    for each key in m.keyIndex
+        channel = Live_Rec(m.keyIndex[key])
+        if channel <> invalid
+            name = Rs_MatchClean(Live_Name(channel).Replace("+", " plus "))
+            matched = false
+            for each word in network.words
+                if Instr(1, name, Rs_MatchClean(word)) > 0 then matched = true
+            end for
+            for each word in excluded
+                if Instr(1, name, Rs_MatchClean(word)) > 0 then matched = false
+            end for
+            if matched then results.Push({ key: key, name: Live_Name(channel) })
+        end if
+    end for
+    return results
+end function
+
+function Live_CalendarAiring(channel as object,programme=invalid as dynamic) as dynamic
+    if programme=invalid
+        if m.mode="watch"
+            programme=Live_At(channel,Live_Now())
+        else
+            cells=Live_Cells(channel) : index=Live_FocusCell(cells)
+            if index>=0 and not cells[index].gap then programme=cells[index]
+        end if
+    end if
+    if type(programme)<>"roAssociativeArray" then return invalid
+    if Str_Of(programme.t)="" or programme.a<=0 or programme.b<=programme.a then return invalid
+    if not channel.DoesExist("calendarKey")
+        lists=Iptv_Lists()
+        hint={source:GuideCalendar_Source(channel.k,lists),guide:Str_Of(channel.e)}
+        mapped=GuideCalendar_Find(m.all,lists,channel.k,"",hint)
+        channel.calendarKey=mapped.canonical
+    end if
+    canonical=Str_Of(channel.calendarKey)
+    if canonical="" then return invalid
+    start=programme.a*1000#
+    return {id:"air|"+canonical+"|"+programme.a.ToStr()+"000",type:"airing",name:Str_Of(programme.t),ch:canonical,chName:Live_Name(channel),start:start,stop:programme.b*1000#,poster:Str_Of(channel.l)}
 end function

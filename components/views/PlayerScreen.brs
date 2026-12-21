@@ -702,6 +702,7 @@ function Player_CollectSubs(internalTracks as dynamic, extraSubs as dynamic, inf
                     ok = false
                     if pref1 <> "" and Lang_Matches(item.langKey, pref1) then ok = true
                     if pref2 <> "" and Lang_Matches(item.langKey, pref2) then ok = true
+                    if Lang_Matches(item.langKey, Lang_Device()) then ok = true
                     if not ok then allow = false
                 end if
             end if
@@ -748,7 +749,9 @@ function Player_GroupSubs(items as object, info as dynamic, activeUrl as string,
         else
             s1 = Lang_MatchScore(lk, pref1)
             s2 = Lang_MatchScore(lk, pref2)
-            if s1 >= 2
+            if Lang_Matches(lk, Lang_Device())
+                rank = 0
+            else if s1 >= 2
                 rank = 10 + (3 - s1)
             else if grp.active
                 rank = 20
@@ -1348,8 +1351,18 @@ sub openAudio()
     focus = 0
     tracks = m.video.availableAudioTracks
     if type(tracks) = "roArray"
-        number = 0
+        preferred = []
+        other = []
         for each t in tracks
+            if Lang_Matches(Str_Of(t.Language), Lang_Device())
+                preferred.Push(t)
+            else
+                other.Push(t)
+            end if
+        end for
+        preferred.Append(other)
+        number = 0
+        for each t in preferred
             number = number + 1
             active = Str_Of(t.Track) = m.video.currentAudioTrack
             items.Push({ id: values.Count().ToStr(), label: audioLabel(t, number), checked: active })

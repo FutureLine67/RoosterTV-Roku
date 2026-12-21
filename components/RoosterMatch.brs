@@ -28,6 +28,13 @@ function Rs_MatchGame(event as object, channels as object, guide as object) as o
     hi = start + 200 * 60
     best = {}
     order = []
+    networkRules = []
+    if type(event.networks) = "roArray"
+        for each network in event.networks
+            rule = Rs_NetworkRule(Str_Of(network))
+            if rule <> invalid then networkRules.Push(rule)
+        end for
+    end if
     if type(channels) = "roArray"
         for each ch in channels
             if type(ch) = "roAssociativeArray" then
@@ -54,6 +61,17 @@ function Rs_MatchGame(event as object, channels as object, guide as object) as o
                         end if
                     end for
                 end if
+                if key <> "" and not blocked.DoesExist(key) and not best.DoesExist(key)
+                    label = Rs_NetworkChannelName(Str_Of(ch.name))
+                    for each rule in networkRules
+                        if label <> "" and Rs_NetworkMatches(label, rule)
+                            best[key] = { key: key, name: ch.name, title: rule.title, a: start, b: start, score: 1, hits: 0, evidence: rule.title }
+                            if key = pick then best[key].score = 1001
+                            order.Push(key)
+                            exit for
+                        end if
+                    end for
+                end if
             end if
         end for
     end if
@@ -74,8 +92,59 @@ function Rs_MatchGame(event as object, channels as object, guide as object) as o
     return { ok: true, matches: out }
 end function
 
+function Rs_NetworkRule(network as string) as dynamic
+    if type(m.rsNetworkRules) <> "roAssociativeArray"
+        m.rsNetworkRules = ParseJson(ReadAsciiFile("pkg:/assets/sports-networks.json"))
+    end if
+    if type(m.rsNetworkRules) <> "roAssociativeArray" then return invalid
+    key = Rs_MatchClean(network.Replace("+", " plus ")).Trim()
+    if key = "" then return invalid
+    patterns = m.rsNetworkRules.aliases[key]
+    any = type(patterns) = "roArray"
+    if not any
+        patterns = []
+        generic = " sports network tv channel the regional home plus "
+        for each word in key.Split(" ")
+            if Len(word) >= 3 and Instr(1, generic, " " + word + " ") = 0 then patterns.Push(word)
+        end for
+        if patterns.Count() = 0 and Len(key) >= 3 then patterns.Push(key)
+    end if
+    if patterns.Count() = 0 then return invalid
+    excluded = m.rsNetworkRules.excluded[key]
+    if type(excluded) <> "roArray" then excluded = []
+    return {title:network, patterns:patterns, excluded:excluded, any:any}
+end function
+
+function Rs_NetworkChannelName(raw as string) as string
+    name = Rs_MatchClean(raw.Replace("+", " plus "))
+    for each word in ["replay", "replays", "classic", "vault", "encore", "highlights"]
+        if Instr(1, name, " " + word + " ") > 0 then return ""
+    end for
+    if m.rsNetworkBanner = invalid then m.rsNetworkBanner = CreateObject("roRegex", "([#=*~_|-])\1{2,}", "")
+    if m.rsNetworkBanner.IsMatch(raw) then return ""
+    letters = Len(Rs_MatchClean(raw).Replace(" ", ""))
+    if Len(raw) >= 6 and letters * 10 < Len(raw) * 4 then return ""
+    return name
+end function
+
+function Rs_NetworkMatches(name as string, rule as object) as boolean
+    hit = not rule.any
+    for each pattern in rule.patterns
+        found = Instr(1, name, " " + pattern + " ") > 0
+        if rule.any and found then hit = true
+        if not rule.any and not found then hit = false
+    end for
+    if not hit then return false
+    for each excluded in rule.excluded
+        if Instr(1, name, " " + excluded + " ") > 0 then return false
+    end for
+    return true
+end function
+
 function Rs_MatchStart(event as object) as integer
     iso = Str_Of(event.start)
+    ' ESPN team schedules omit seconds. Keep their channel matching available.
+    if Len(iso)=17 and Right(iso,1)="Z" then iso=Left(iso,16)+":00Z"
     if Len(iso) < 20 then return 0
     dt = CreateObject("roDateTime")
     dt.FromISO8601String(iso)
@@ -122,8 +191,8 @@ function Rs_MatchTokens(event as object) as object
     out = []
     seen = {}
     sides = []
-    if type(event.home) = "roAssociativeArray" then sides.Push(event.home)
-    if type(event.away) = "roAssociativeArray" then sides.Push(event.away)
+    if type(event.home) = "roAssociativeArray" and Str_Of(event.home.n) <> "" then sides.Push(event.home)
+    if type(event.away) = "roAssociativeArray" and Str_Of(event.away.n) <> "" then sides.Push(event.away)
     for each side in sides
         words = Rs_MatchWords(Str_Of(side.n))
         if words.Count() > 0 then

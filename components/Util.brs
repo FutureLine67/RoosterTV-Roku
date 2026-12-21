@@ -1120,3 +1120,7 @@ function Dbg_Mem() as string
     end try
     return ""
 end function
+
+function Vod_IsRef(id as string) as boolean
+    return Left(id, 6) = "iptvm:" or Left(id, 6) = "iptvs:"
+end function

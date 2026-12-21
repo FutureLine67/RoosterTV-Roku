@@ -402,19 +402,23 @@ function Autoplay_Prefer(streams as object, candidates as object) as object
     return good
 end function
 
+function Vod_AutoPlayAllowed(stream as object) as boolean
+    return stream.iptvVod <> true or Lang_Matches(Str_Of(stream.audioLang), Lang_Device())
+end function
+
 function Autoplay_Pick(streams as object, opts as object) as integer
     if streams = invalid or streams.Count() = 0 then return -1
     file = LCase(Str_Of(opts.file))
     if file <> ""
         for i = 0 to streams.Count() - 1
-            if LCase(Str_Of(streams[i].filename)) = file then return i
+            if LCase(Str_Of(streams[i].filename)) = file and Vod_AutoPlayAllowed(streams[i]) then return i
         end for
     end if
     safe = Bool_Of(St_Pref("rokuSafe"), true)
     binge = Str_Of(opts.binge)
     if binge <> ""
         for i = 0 to streams.Count() - 1
-            if streams[i].binge = binge and not (safe and Stream_Unplayable(streams[i])) then return i
+            if streams[i].binge = binge and Vod_AutoPlayAllowed(streams[i]) and not (safe and Stream_Unplayable(streams[i])) then return i
         end for
         if opts.noFallback = true then return -1
     end if
@@ -429,7 +433,7 @@ function Autoplay_Pick(streams as object, opts as object) as integer
     end if
     candidates = []
     for i = 0 to streams.Count() - 1
-        if allowed.Count() = 0 or allowed.DoesExist(streams[i].addon) then candidates.Push(i)
+        if Vod_AutoPlayAllowed(streams[i]) and (allowed.Count() = 0 or allowed.DoesExist(streams[i].addon)) then candidates.Push(i)
     end for
     if candidates.Count() = 0 then return -1
     candidates = Autoplay_Prefer(streams, candidates)

@@ -9,51 +9,65 @@
         <function name="Live_HomeData" />
         <function name="Live_MatchGame" />
         <function name="Live_LocalMatches" />
+        <function name="Live_LocalBatch" />
+        <function name="Live_LocalSearch" />
+        <function name="Live_LocalDiscoveryInfo" />
+        <function name="Live_CalendarChannel" />
+        <function name="Live_NetworkMatches" />
         <function name="Live_OptionsData" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/Config.brs" />
     <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
     <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/CalendarDates.brs" />
+    <script type="text/brightscript" uri="pkg:/components/GuideCalendarKeys.brs" />
     <script type="text/brightscript" uri="pkg:/components/Store.brs" />
     <script type="text/brightscript" uri="pkg:/components/Http.brs" />
     <script type="text/brightscript" uri="pkg:/components/Rooster.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterSetup.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterMatch.brs" />
+    <script type="text/brightscript" uri="pkg:/components/StationMatcher.brs" />
     <script type="text/brightscript" uri="pkg:/components/IptvPrefs.brs" />
     <script type="text/brightscript" uri="pkg:/components/IptvLists.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/LiveScreen.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/LiveGroups.brs" />
+    <script type="text/brightscript" uri="pkg:/components/views/LiveGuideRail.brs" />
     <script type="text/brightscript" uri="pkg:/components/views/LiveWatch.brs" />
+    <script type="text/brightscript" uri="pkg:/components/views/LiveHistoryUi.brs" />
     <children>
         <Rectangle id="bg" width="1920" height="1080" color="0x0B0B0EFF" />
         <Group id="guide">
-            <Label id="topTitle" translation="[112,26]" height="48" vertAlign="center" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" />
-            <Label id="topGroup" translation="[112,26]" width="900" height="48" vertAlign="center" maxLines="1" color="0x9A9AAAFF" font="font:MediumSystemFont" />
-            <Poster id="clockBg" translation="[1664,28]" width="160" height="44" uri="pkg:/images/pill.9.png" blendColor="0x1E1E26FF" />
-            <Label id="clock" translation="[1664,28]" width="160" height="44" horizAlign="center" vertAlign="center" color="0xF2F2F7FF" font="font:MediumBoldSystemFont" />
-            <Label id="topStatus" translation="[960,28]" width="680" height="44" horizAlign="right" vertAlign="center" maxLines="1" color="0x9A9AAAFF" font="font:MediumSystemFont" />
-            <Poster id="headPanel" translation="[96,88]" width="1728" height="336" uri="pkg:/images/card.9.png" blendColor="0x15151BFF" />
-            <Poster id="artBg" translation="[124,112]" width="192" height="288" uri="pkg:/images/card.9.png" blendColor="0x23232BFF" />
-            <Poster id="artLogo" translation="[140,206]" width="160" height="100" loadWidth="320" loadHeight="200" loadDisplayMode="scaleToFit" />
-            <Poster id="artImg" translation="[124,112]" width="192" height="288" loadWidth="384" loadHeight="576" loadDisplayMode="scaleToZoom" />
-            <Label id="chLine" translation="[348,112]" width="900" height="40" vertAlign="center" maxLines="1" color="0xA9A9B8FF" font="font:MediumBoldSystemFont" />
-            <Poster id="liveBadge" translation="[348,116]" width="112" height="32" uri="pkg:/images/live_badge_124.png" blendColor="0xE53935FF" />
-            <Label id="liveText" translation="[348,116]" width="112" height="32" horizAlign="center" vertAlign="center" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" />
-            <Label id="infoTitle" translation="[348,152]" width="930" height="68" vertAlign="center" maxLines="1" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" />
-            <Label id="infoLine" translation="[348,222]" width="930" height="36" vertAlign="center" maxLines="1" color="0xB4B4C2FF" font="font:MediumSystemFont" />
-            <Rectangle id="infoTrack" translation="[348,266]" width="930" height="6" color="0x34343FFF" />
-            <Rectangle id="infoBar" translation="[348,266]" width="0" height="6" color="0xFFFFFFFF" />
-            <Label id="infoDesc" translation="[348,288]" width="930" height="112" wrap="true" maxLines="3" lineSpacing="4" color="0xA9A9B8FF" font="font:MediumSystemFont" />
-            <Rectangle id="previewFrame" translation="[1302,112]" width="498" height="280" color="0x000000FF" />
-            <Label id="previewHint" translation="[1318,112]" width="466" height="280" horizAlign="center" vertAlign="center" wrap="true" color="0x6E6E7CFF" font="font:MediumSystemFont" />
-            <Label id="dayLabel" translation="[112,440]" width="440" height="44" vertAlign="center" color="0xF2F2F7FF" font="font:MediumBoldSystemFont" />
+            <Label id="topTitle" translation="[112,26]" height="48" vertAlign="center" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" visible="false" />
+            <Label id="topGroup" translation="[112,26]" width="900" height="48" vertAlign="center" maxLines="1" color="0x9A9AAAFF" font="font:MediumSystemFont" visible="false" />
+            <Poster id="clockBg" translation="[1664,360]" width="160" height="44" uri="pkg:/images/pill.9.png" blendColor="0x1E1E26FF" />
+            <Label id="clock" translation="[1664,360]" width="160" height="44" horizAlign="center" vertAlign="center" color="0xF2F2F7FF" font="font:MediumBoldSystemFont" />
+            <Label id="topStatus" translation="[960,28]" width="680" height="44" horizAlign="right" vertAlign="center" maxLines="1" color="0x9A9AAAFF" font="font:MediumSystemFont" visible="false" />
+            <Poster id="headPanel" translation="[192,40]" width="1632" height="300" uri="pkg:/images/card.9.png" blendColor="0x15151BFF" />
+            <Poster id="artBg" translation="[220,68]" width="160" height="244" uri="pkg:/images/card.9.png" blendColor="0x23232BFF" />
+            <Poster id="artLogo" translation="[228,142]" width="144" height="96" loadWidth="320" loadHeight="200" loadDisplayMode="scaleToFit" />
+            <Poster id="artImg" translation="[220,68]" width="160" height="244" loadWidth="384" loadHeight="576" loadDisplayMode="scaleToZoom" />
+            <Label id="chLine" translation="[412,68]" width="900" height="40" vertAlign="center" maxLines="1" color="0xA9A9B8FF" font="font:MediumBoldSystemFont" />
+            <Poster id="liveBadge" translation="[412,72]" width="112" height="32" uri="pkg:/images/live_badge_124.png" blendColor="0xE53935FF" />
+            <Label id="liveText" translation="[412,72]" width="112" height="32" horizAlign="center" vertAlign="center" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" />
+            <Label id="infoTitle" translation="[412,112]" width="930" height="68" vertAlign="center" maxLines="1" color="0xFFFFFFFF" font="font:MediumBoldSystemFont" />
+            <Label id="infoLine" translation="[412,182]" width="930" height="36" vertAlign="center" maxLines="1" color="0xB4B4C2FF" font="font:MediumSystemFont" />
+            <Rectangle id="infoTrack" translation="[412,226]" width="930" height="6" color="0x34343FFF" />
+            <Rectangle id="infoBar" translation="[412,226]" width="0" height="6" color="0xFFFFFFFF" />
+            <Label id="infoDesc" translation="[412,248]" width="930" height="64" wrap="true" maxLines="2" lineSpacing="4" color="0xA9A9B8FF" font="font:MediumSystemFont" />
+            <Rectangle id="previewFrame" translation="[1366,68]" width="434" height="244" color="0x000000FF" />
+            <Label id="previewHint" translation="[1382,68]" width="402" height="244" horizAlign="center" vertAlign="center" wrap="true" color="0x6E6E7CFF" font="font:MediumSystemFont" />
+            <Label id="dayLabel" translation="[568,352]" width="440" height="44" vertAlign="center" color="0xF2F2F7FF" font="font:MediumBoldSystemFont" />
+            <Group id="guideRail" translation="[192,0]">
+                <Poster id="railSearch" translation="[0,352]" width="360" height="60" uri="pkg:/images/card.9.png" blendColor="0x1E1E24FF" />
+                <Label id="railSearchText" translation="[24,352]" width="312" height="60" vertAlign="center" maxLines="1" text="Search" font="font:MediumBoldSystemFont" />
+            </Group>
             <Group id="times" />
             <Group id="rows" />
-            <Rectangle id="nowLine" width="3" height="560" color="0xE53935FF" visible="false" />
-            <Poster id="nowDot" width="14" height="14" uri="pkg:/images/circle.png" blendColor="0xE53935FF" visible="false" />
-            <Label id="status" translation="[300,700]" width="1320" horizAlign="center" wrap="true" color="0x9A9AAAFF" font="font:MediumSystemFont" />
+            <Rectangle id="nowLine" width="3" height="560" color="0xE5E5EEFF" visible="false" />
+            <Poster id="nowDot" width="14" height="14" uri="pkg:/images/circle.png" blendColor="0xE5E5EEFF" visible="false" />
+            <Label id="status" translation="[600,700]" width="1200" horizAlign="center" wrap="true" color="0x9A9AAAFF" font="font:MediumSystemFont" />
         </Group>
-        <Video id="video" translation="[1302,112]" width="498" height="280" enableUI="false" focusable="false" />
+        <Video id="video" translation="[1366,68]" width="434" height="244" enableUI="false" focusable="false" />
         <Group id="watch" visible="false">
             <Poster id="watchGrad" translation="[0,560]" width="1920" height="520" uri="pkg:/images/grad_bottom.png" loadDisplayMode="scaleToFill" />
             <Group id="bar" translation="[100,0]">

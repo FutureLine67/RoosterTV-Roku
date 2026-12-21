@@ -188,6 +188,13 @@ sub Live_ApplyGroup(resetSel as boolean)
             end if
         end if
     end if
+    if Str_Of(m.guideQuery)<>""
+        matches=[] : query=LCase(m.guideQuery)
+        for each index in m.view
+            if Instr(1,LCase(Live_Name(Live_Rec(index))),query)>0 then matches.Push(index)
+        end for
+        m.view=matches
+    end if
     if resetSel
         m.sel = 0
         m.top0 = 0

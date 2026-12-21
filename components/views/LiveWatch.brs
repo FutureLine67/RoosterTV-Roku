@@ -204,7 +204,7 @@ function Overlay_Key(key as string) as boolean
             m.sel = m.ovSel
             Live_ClampTop()
             if c.k <> m.playingKey then Live_PlayChannel(c, false)
-            Live_AddRecent(c.k)
+            Live_RecordPlayingHistory()
             Live_AskGuide()
         end if
         Overlay_Hide()
@@ -227,19 +227,23 @@ sub Watch_Start()
     if c = invalid then return
     m.previewTimer.control = "stop"
     m.mode = "watch"
+    m.historyRecordedKey = ""
     m.guideGroup.visible = false
     m.watch.visible = true
     m.watchMsg.text = ""
     Screen_Apply(m.video, Screen_Mode("live"), false)
     m.barAt = invalid
-    if c.k <> m.playingKey or m.video.content = invalid
+    ' A previous preview can have ended while Sports was in front of it.
+    ' Selecting that same channel must start playback again.
+    restart = m.video.state = "finished" or m.video.state = "stopped" or m.video.state = "error"
+    if c.k <> m.playingKey or m.video.content = invalid or restart
         Live_PlayChannel(c, false)
     else if m.video.hasField("mute")
         m.video.mute = false
     end if
     Live_AskGuide()
     Watch_ShowBar()
-    Live_AddRecent(c.k)
+    Live_RecordPlayingHistory()
     m.top.event = { action: "watch", on: true }
 end sub
 
@@ -255,9 +259,9 @@ sub Watch_Leave()
     m.barTimer.control = "stop"
     m.watch.visible = false
     m.guideGroup.visible = true
-    m.video.translation = [1302, 112]
-    m.video.width = 498
-    m.video.height = 280
+    m.video.translation = [1366, 68]
+    m.video.width = 434
+    m.video.height = 244
     if not Bool_Of(m.prefs.preview, true) then Live_StopVideo()
     if m.playingKey <> "" and m.keyIndex <> invalid and m.keyIndex.DoesExist(m.playingKey)
         idx = m.keyIndex[m.playingKey]
@@ -429,7 +433,7 @@ sub onZap()
     c = Live_Chan(m.sel)
     if c = invalid then return
     if c.k <> m.playingKey then Live_PlayChannel(c, false)
-    Live_AddRecent(c.k)
+    Live_RecordPlayingHistory()
     Live_AskGuide()
 end sub
 
@@ -516,7 +520,7 @@ sub Watch_Previous()
     Live_ClampTop()
     c = Live_Chan(vp)
     Live_PlayChannel(c, false)
-    Live_AddRecent(c.k)
+    Live_RecordPlayingHistory()
     Live_AskGuide()
     Watch_ShowBar()
 end sub

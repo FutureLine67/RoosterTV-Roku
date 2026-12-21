@@ -166,8 +166,17 @@ function Rs_Catalog(acct as string, kind as string, action as string, params as 
     if action <> "" then path = path + "&action=" + action.EncodeUriComponent()
     if params <> "" then path = path + "&" + params
     r = Rs_Call("GET", path, invalid)
-    if r.code >= 200 and r.code < 300 then return { ok: true, code: r.code, body: Str_Of(r.body) }
+    if r.code >= 200 and r.code < 300 then return { ok: true, code: r.code, body: Rs_CatalogBody(kind,r) }
     return { ok: false, code: r.code, error: Rs_Error(r, "The provider did not answer."), body: "" }
+end function
+
+function Rs_CatalogBody(kind as string,r as object) as string
+    body=Str_Of(r.body)
+    if kind<>"m3u" then return body
+    value=r.json
+    if type(value)<>"roAssociativeArray" and Left(body.Trim(),1)="{" then value=ParseJson(body)
+    if type(value)="roAssociativeArray" and IsStr(value.text) then return value.text
+    return body
 end function
 
 function Rs_StreamUrl(acct as string, kind as string, sid as string, ext as string) as string
@@ -220,7 +229,7 @@ function Rs_TeamsOf(value as dynamic) as object
 end function
 
 function Rs_SportsTeams() as object
-    if not Rs_SignedIn() then return []
+    if not Rs_SignedIn() then return St_Get("guestSports_" + Iptv_Pid(), [])
     ' The Live TV settings page rebuilds often, so keep the follow list for a
     ' minute instead of reading the setup on every redraw.
     if m.rsTeamsCache <> invalid and m.rsTeamsAt <> invalid
@@ -268,68 +277,66 @@ end function
 ' Save the full follow list for the active profile. The setup is shared with
 ' provider logins, so this reads the current copy, changes only the sports slot
 ' and retries when another device wrote in between.
-function Rs_SportsSet(teams as object) as object
-    if not Rs_SignedIn() then return { ok: false, error: "Sign in to your RoosterTV account." }
-    m.rsTeamsCache = invalid
-    m.rsTeamsAt = invalid
-    clean = Rs_CleanTeams(teams)
+function Rs_SportsToggle(team as object) as object
+    owner = Rs_PrefScope()
+    profile = Iptv_Pid()
+    guest = not Rs_SignedIn()
+    localKey = "guestSports_" + profile
     for attempt = 1 to 3
-        g = Rs_SetupGet()
-        if not g.ok then return g
-        data = g.data
-        if type(data) <> "roAssociativeArray" then data = {}
-        slot = Rs_SportsSlot(Rs_ProfileIndex())
-        data[slot] = { t: "str", v: FormatJson({ teams: clean }) }
-        w = Rs_SetupPut(data, ToInt(g.revision, 0))
-        if w.ok then
-            m.rsTeamsCache = clean
-            m.rsTeamsAt = CreateObject("roDateTime").AsSeconds()
-            return { ok: true, revision: w.revision, teams: clean }
+        document = {}
+        if guest
+            teams = St_Get(localKey, [])
+        else
+            g = Rs_SetupGet()
+            if not g.ok then return g
+            data = g.data
+            slot = Rs_SportsSlot(Rs_ProfileIndex())
+            if not data.DoesExist(slot) and data.DoesExist("sports_mine_all") then slot = "sports_mine_all"
+            if data.DoesExist(slot)
+                document = data[slot]
+                if type(document) = "roAssociativeArray" and document.DoesExist("v") then document = document.v
+                if IsStr(document) then document = ParseJson(document)
+                if type(document) <> "roAssociativeArray" then return { ok: false, error: "Could not read followed teams." }
+            end if
+            teams = document.teams
+            if teams = invalid then teams = []
         end if
+        if profile <> Iptv_Pid() or owner <> Rs_PrefScope() then return { ok: false, error: "Profile changed." }
+        out = []
+        found = false
+        for each t in teams
+            if Str_Of(team.l) = Str_Of(t.l) and Str_Of(team.id) = Str_Of(t.id)
+                found = true
+            else
+                out.Push(t)
+            end if
+        end for
+        if attempt = 1 then addTeam = not found
+        if addTeam then out.Push(team)
+        if guest
+            St_Set(localKey, out)
+            return { ok: true, followed: addTeam }
+        end if
+        document.teams = out
+        data[slot] = Rs_WrapStr(FormatJson(document))
+        w = Rs_SetupPut(data, ToInt(g.revision, 0))
+        if w.ok then return { ok: true, followed: addTeam }
         if ToInt(w.code, 0) <> 409 then return w
     end for
     return { ok: false, error: "The account changed on another device. Try again." }
 end function
 
-function Rs_SportsToggle(team as object) as object
-    teams = Rs_SportsTeams()
-    out = []
-    found = false
-    key = Str_Of(team.l) + ":" + Str_Of(team.id) + Str_Of(team.n)
-    for each t in teams
-        if Str_Of(t.l) + ":" + Str_Of(t.id) + Str_Of(t.n) = key then
-            found = true
-        else
-            out.Push(t)
-        end if
-    end for
-    if not found then out.Push(team)
-    r = Rs_SportsSet(out)
-    if r.ok then r.followed = not found
-    return r
-end function
-
 function Rs_SportsLeagues() as object
-    return [
-        { id: "football/nfl", s: "American football", n: "NFL" },
-        { id: "football/college-football", s: "American football", n: "College Football" },
-        { id: "basketball/nba", s: "Basketball", n: "NBA" },
-        { id: "basketball/mens-college-basketball", s: "Basketball", n: "NCAAM" },
-        { id: "baseball/mlb", s: "Baseball", n: "MLB" },
-        { id: "hockey/nhl", s: "Hockey", n: "NHL" },
-        { id: "soccer/eng.1", s: "Football", n: "Premier League" },
-        { id: "soccer/esp.1", s: "Football", n: "LaLiga" },
-        { id: "soccer/ita.1", s: "Football", n: "Serie A" },
-        { id: "soccer/ger.1", s: "Football", n: "Bundesliga" },
-        { id: "soccer/fra.1", s: "Football", n: "Ligue 1" },
-        { id: "soccer/uefa.champions", s: "Football", n: "Champions League" },
-        { id: "soccer/usa.1", s: "Football", n: "MLS" },
-        { id: "soccer/mex.1", s: "Football", n: "Liga MX" },
-        { id: "racing/f1", s: "Racing", n: "Formula 1" },
-        { id: "mma/ufc", s: "Fighting", n: "UFC" },
-        { id: "tennis/atp", s: "Tennis", n: "ATP" },
-        { id: "golf/pga", s: "Golf", n: "PGA Tour" }
-    ]
+    if type(m.rsLeaguePicker)="roArray" then return m.rsLeaguePicker
+    if type(m.rsEventCatalog)<>"roArray" then m.rsEventCatalog=ParseJson(ReadAsciiFile("pkg:/assets/sports-leagues.json"))
+    out=[]
+    if type(m.rsEventCatalog)="roArray"
+        for each league in m.rsEventCatalog
+            if Str_Of(league.espnPath)<>"" then out.Push({id:league.espnPath,s:league.sport,n:league.name})
+        end for
+    end if
+    m.rsLeaguePicker=out
+    return out
 end function
 
 function Rs_Espn(league as string, tail as string) as dynamic
@@ -338,8 +345,8 @@ function Rs_Espn(league as string, tail as string) as dynamic
     return Rs_Json(r)
 end function
 
-function Rs_LeagueTeams(league as string) as object
-    d = Rs_Espn(league, "teams?limit=1000")
+function Rs_LeagueTeams(league as string, page as integer) as object
+    d = Rs_Espn(league, "teams?limit=40&page=" + page.ToStr())
     out = []
     if type(d) <> "roAssociativeArray" then return out
     rows = invalid
@@ -369,6 +376,24 @@ function Rs_LeagueTeams(league as string) as object
 end function
 
 ' Live and upcoming games for the followed teams, read straight from ESPN.
+function Rs_EventDay(league as object, day as integer, now = invalid as dynamic) as object
+    clock = CreateObject("roDateTime")
+    if now = invalid then now = clock.AsSeconds()
+    target = Cal_OffsetDate(now, day)
+    stamp = target.year.ToStr() + Cal_Pad(target.month) + Cal_Pad(target.day)
+    clock.FromISO8601String(target.key + "T12:00:00Z")
+    feed = Rs_Espn(league.id, "scoreboard?dates=" + stamp + "&limit=50")
+    games = []
+    if type(feed) <> "roAssociativeArray" or type(feed.events) <> "roArray" then return {games:games, error:"Events could not load. Select Refresh to retry."}
+    for each event in feed.events
+        if type(event) = "roAssociativeArray" and type(event.competitions) = "roArray" and event.competitions.Count() > 0
+            game = Rs_GameOf(event, league.id, {})
+            if game <> invalid then games.Push(game)
+        end if
+    end for
+    return {games:games, error:"", date:clock.AsDateString("short-month-short-weekday")}
+end function
+
 function Rs_SportsGames() as object
     teams = Rs_SportsTeams()
     games = []
@@ -385,17 +410,33 @@ function Rs_SportsGames() as object
         names[leagueId + ":" + Str_Of(t.id)] = true
     end for
     for each league in order
+        if games.Count() >= 40 then exit for
         d = Rs_Espn(league, "scoreboard")
         if type(d) = "roAssociativeArray" and type(d.events) = "roArray" then
             for each e in d.events
                 if type(e) = "roAssociativeArray" and type(e.competitions) = "roArray" and e.competitions.Count() > 0 then
-                    games.Push(Rs_GameOf(e, league, names))
+                    game = Rs_GameOf(e, league, names)
+                    if game <> invalid and game.watch then games.Push(game)
                 end if
                 if games.Count() >= 40 then exit for
             end for
         end if
     end for
     return games
+end function
+
+function Rs_LeagueHomeFirst(league as string) as boolean
+    if type(m.rsHomeFirstLeagues) <> "roAssociativeArray"
+        m.rsHomeFirstLeagues = {}
+        if type(m.rsEventCatalog) <> "roArray" then m.rsEventCatalog = ParseJson(ReadAsciiFile("pkg:/assets/sports-leagues.json"))
+        if type(m.rsEventCatalog) = "roArray"
+            for each definition in m.rsEventCatalog
+                sport = Str_Of(definition.sport)
+                m.rsHomeFirstLeagues[definition.id] = sport = "Football" or sport = "Rugby" or sport = "Cricket" or sport = "Aussie Rules" or sport = "Handball"
+            end for
+        end if
+    end if
+    return m.rsHomeFirstLeagues[league] = true
 end function
 
 function Rs_GameOf(e as object, league as string, names as object) as dynamic
@@ -406,30 +447,117 @@ function Rs_GameOf(e as object, league as string, names as object) as dynamic
         for each comp in c.competitors
             if type(comp) = "roAssociativeArray" then
                 t = comp.team
+                if type(t) <> "roAssociativeArray" then t = comp.athlete
                 if type(t) <> "roAssociativeArray" then t = {}
-                sides.Push({ id: Str_Of(t.id), n: Str_Of(t.shortDisplayName), score: Str_Of(comp.score), home: comp.homeAway = "home", logo: "" })
+                name = Str_Of(t.shortDisplayName)
+                if name = "" then name = Str_Of(t.displayName)
+                if name = "" then name = Str_Of(t.shortName)
+                if name = "" then name = Str_Of(t.fullName)
+                logo=Str_Of(t.logo)
+                if logo="" and type(t.headshot)="roAssociativeArray" then logo=Str_Of(t.headshot.href)
+                if logo="" and type(t.logos)="roArray" and t.logos.Count()>0 and type(t.logos[0])="roAssociativeArray" then logo=Str_Of(t.logos[0].href)
+                if Left(LCase(logo),8)<>"https://" then logo=""
+                record=""
+                if type(comp.records)="roArray"
+                    for each entry in comp.records
+                        if type(entry)="roAssociativeArray"
+                            if record="" or entry.type="total" or entry.name="overall" then record=Left(Str_Of(entry.summary),24)
+                        end if
+                    end for
+                end if
+                score=Str_Of(comp.score)
+                if type(comp.score)="roAssociativeArray" then score=Str_Of(comp.score.displayValue)
+                sides.Push({ id: Str_Any(t.id), n: name, a:Left(Str_Of(t.abbreviation),6), score: score, color:Str_Of(t.color), home: comp.homeAway = "home", logo:logo, record:record })
             end if
         end for
     end if
     if sides.Count() < 2 then return invalid
     state = "pre"
     status = ""
-    if type(e.status) = "roAssociativeArray" and type(e.status.type) = "roAssociativeArray" then
-        state = Str_Of(e.status.type.state)
-        status = Str_Of(e.status.type.shortDetail)
+    eventStatus=e.status
+    if type(eventStatus)<>"roAssociativeArray" or type(eventStatus.type)<>"roAssociativeArray" then eventStatus=c.status
+    if type(eventStatus)="roAssociativeArray" and type(eventStatus.type)="roAssociativeArray"
+        state=Str_Of(eventStatus.type.state)
+        status=Str_Of(eventStatus.type.shortDetail)
     end if
     home = sides[0]
     away = sides[1]
     for each s in sides
         if Bool_Of(s.home, false) then home = s else away = s
     end for
+    networks = []
+    if type(c.broadcasts) = "roArray"
+        for each listing in c.broadcasts
+            if type(listing) = "roAssociativeArray" and type(listing.names) = "roArray"
+                for each network in listing.names
+                    if Str_Of(network) <> "" then networks.Push(network)
+                end for
+            end if
+        end for
+    end if
     title = Str_Of(away.n) + " at " + Str_Of(home.n)
+    homeFirst = Rs_LeagueHomeFirst(league)
+    if homeFirst then title = Str_Of(home.n) + " v " + Str_Of(away.n)
     start = Str_Of(e.date)
-    return { id: Str_Of(e.id), league: league, title: title, start: start, state: state, status: status, home: home, away: away, watch: Rs_FollowedIn(names, league, home.id) or Rs_FollowedIn(names, league, away.id) }
+    return { id: Str_Of(e.id), league: league, title: title, start: start, state: state, status: status, home: home, away: away, homeFirst:homeFirst, networks: networks, watch: Rs_FollowedIn(names, league, home.id) or Rs_FollowedIn(names, league, away.id) }
 end function
 
 function Rs_FollowedIn(names as object, league as string, id as string) as boolean
     return names.DoesExist(league + ":" + id)
+end function
+
+function Rs_GameScore(game as object) as string
+    if game.state = "pre" then return ""
+    first = game.away : second = game.home
+    if game.homeFirst = true then first = game.home : second = game.away
+    score = Str_Of(first.score)
+    if score <> "" then score += " - " + Str_Of(second.score)
+    return score
+end function
+
+function Rs_Standings(league as object) as object
+    suffix = ""
+    for each id in ["football/nfl", "basketball/nba", "hockey/nhl", "baseball/mlb"]
+        if league.id = id then suffix = "?level=3"
+    end for
+    response = Http_Request("GET", "https://site.api.espn.com/apis/v2/sports/" + league.id + "/standings" + suffix, {Accept:"application/json"}, invalid, 15000)
+    groups = []
+    if response.code <> 200 then return {groups:groups, error:"Standings could not load. Select Refresh to retry."}
+    nodes = [response.json]
+    while nodes.Count() > 0
+        node = nodes.Shift()
+        if type(node) = "roAssociativeArray"
+            if type(node.standings) = "roAssociativeArray" and type(node.standings.entries) = "roArray"
+                rows = []
+                for each entry in node.standings.entries
+                    who = entry.team
+                    if type(who) <> "roAssociativeArray" then who = entry.athlete
+                    if type(who) = "roAssociativeArray"
+                        stats = {}
+                        if type(entry.stats) = "roArray"
+                            for each stat in entry.stats
+                                if type(stat) = "roAssociativeArray" and Str_Of(stat.name) <> "" and not stats.DoesExist(stat.name)
+                                    label = Str_Of(stat.abbreviation)
+                                    if label = "" then label = Str_Of(stat.displayName)
+                                    value = Str_Any(stat.displayValue)
+                                    if value = "" then value = Str_Any(stat.value)
+                                    stats[stat.name] = {label:label, value:value}
+                                end if
+                            end for
+                        end if
+                        name = Str_Of(who.displayName)
+                        if name = "" then name = Str_Of(who.fullName)
+                        rows.Push({id:Str_Any(who.id),name:name, stats:stats})
+                    end if
+                end for
+                if rows.Count() > 0 then groups.Push({name:Str_Of(node.name), rows:rows})
+            end if
+            if type(node.children) = "roArray" then nodes.Append(node.children)
+        end if
+    end while
+    message = ""
+    if groups.Count() = 0 then message = "No standings available for this league."
+    return {groups:groups, error:message}
 end function
 
 function Rs_GameWhen(g as object) as string
@@ -444,7 +572,7 @@ function Rs_GameWhen(g as object) as string
         dt = CreateObject("roDateTime")
         dt.FromISO8601String(iso)
         dt.ToLocalTime()
-        return dt.AsDateString("short-weekday") + " " + Left(dt.AsTimeString(), 5)
+        return dt.AsDateString("short-month-short-weekday") + " " + Fmt_Clock(dt)
     end if
     return Str_Of(g.status)
 end function

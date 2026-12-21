@@ -69,6 +69,8 @@ end function
 function Vod_Clean(name as string) as object
     if m.vodTagRe = invalid
         m.vodTagRe = CreateObject("roRegex", "^\s*((\[[^\]]*\]|\|[^|]*\||\([A-Z]{2,4}\))\s*|[A-Z0-9]{2,5}(-[A-Z0-9]{2,4})?\s*[|:\-]\s+|[A-Z]{2,3}\|\s*)+", "")
+        m.vodEditionRe = CreateObject("roRegex", "(?:\s*[-_]\s*|\s+|\s*\()(eng?|es|spa|fr|fre|fra|de|ger|deu|it|ita|pl|pol|pt|por|sc|multi|msub)\)?\s*$", "i")
+        m.vodRegionRe = CreateObject("roRegex", "\s*\((US|UK)\)\s*$", "i")
         m.vodYearRe = CreateObject("roRegex", "[\(\[\s\-]((19|20)\d{2})[\)\]]?\s*$", "")
         m.vodYearAnyRe = CreateObject("roRegex", "\(((19|20)\d{2})\)", "")
         m.vodJunkRe = CreateObject("roRegex", "\s+(4k|uhd|fhd|hd|sd|hdr|1080p|720p|2160p|multi|dual|lat|latino|cast|sub|subs|vose|vos|esp|eng)(\s+|$)", "i")
@@ -77,6 +79,11 @@ function Vod_Clean(name as string) as object
     end if
     t = m.vodTagRe.ReplaceAll(name.Trim(), "")
     if Instr(1, t, "[") > 0 then t = m.vodBracketRe.ReplaceAll(t, " ").Trim()
+    edition = m.vodEditionRe.Match(t)
+    if edition.Count() > 1
+        t = m.vodEditionRe.ReplaceAll(t, "").Trim()
+        if LCase(edition[1]) = "msub" then t = m.vodRegionRe.ReplaceAll(t, "").Trim()
+    end if
     year = ""
     found = m.vodYearRe.Match(t)
     if found.Count() > 1
@@ -105,10 +112,6 @@ function Vod_RefOf(kind as string, key as string, year as string) as string
     pre = "iptvm:"
     if kind = "series" then pre = "iptvs:"
     return pre + key.Replace(" ", "_") + "~" + year
-end function
-
-function Vod_IsRef(id as string) as boolean
-    return Left(id, 6) = "iptvm:" or Left(id, 6) = "iptvs:"
 end function
 
 function Vod_Split(line as string) as object
@@ -303,7 +306,7 @@ function Vod_ScanIndex(needle as string, limitEach as integer, mode as string) a
                 if okKey
                     kind = "movie"
                     if f[1] = "s" then kind = "series"
-                    if out[kind].Count() < limitEach
+                    if limitEach < 0 or out[kind].Count() < limitEach
                         tilde = Instr(1, f[0], "~")
                         ref = Vod_RefOf(kind, Left(f[0], tilde - 1), Mid(f[0], tilde + 1))
                         if mode <> "contains" or not seen.DoesExist(ref)
@@ -313,7 +316,7 @@ function Vod_ScanIndex(needle as string, limitEach as integer, mode as string) a
                     end if
                 end if
             end if
-            if out.movie.Count() >= limitEach and out.series.Count() >= limitEach then return out
+            if limitEach >= 0 and out.movie.Count() >= limitEach and out.series.Count() >= limitEach then return out
             p = Instr(le, text, pat)
         end while
     end while
@@ -368,7 +371,7 @@ function Vod_FindByTitle(title as string, kind as string, year as string) as obj
     clean = Vod_Clean(title)
     key = Vod_Key(clean.title)
     if key = "" then return []
-    hits = Vod_ScanIndex(key + "~", 24, "exact")
+    hits = Vod_ScanIndex(key + "~", -1, "exact")
     Vod_Fill(hits[kind])
     out = []
     for each h in hits[kind]
@@ -558,8 +561,14 @@ function Vod_Episodes(hit as object) as object
                         ext = Str_Of(ep.container_extension)
                         if ext = "" then ext = "mp4"
                         thumb = ""
-                        if type(ep.info) = "roAssociativeArray" then thumb = Str_Of(ep.info.movie_image)
-                        out.Push({ s: ToInt(ep.season, ToInt(sk, 1)), e: ToInt(ep.episode_num, 0), title: Str_Of(ep.title), thumb: thumb, url: Str_Of(x.base) + "/series/" + Str_Of(x.user) + "/" + Str_Of(x.pass) + "/" + Str_Any(ep.id) + "." + ext })
+                        audioLang = ""
+                        if type(ep.info) = "roAssociativeArray"
+                            thumb = Str_Of(ep.info.movie_image)
+                            if type(ep.info.audio) = "roAssociativeArray" and type(ep.info.audio.tags) = "roAssociativeArray"
+                                audioLang = Str_Of(ep.info.audio.tags.language)
+                            end if
+                        end if
+                        out.Push({ audioLang: audioLang, s: ToInt(ep.season, ToInt(sk, 1)), e: ToInt(ep.episode_num, 0), title: Str_Of(ep.title), thumb: thumb, url: Str_Of(x.base) + "/series/" + Str_Of(x.user) + "/" + Str_Of(x.pass) + "/" + Str_Any(ep.id) + "." + ext })
                     end if
                 end for
             end if
@@ -666,7 +675,12 @@ function Vod_Streams(title as string, kind as string, ids as object) as object
     for each t in tmdbIds
         Vod_AddHits(hits, seenHit, Vod_FindTmdb(t, k))
     end for
-    if hits.Count() = 0 and title <> "" then Vod_AddHits(hits, seenHit, Vod_FindByTitle(title, k, ""))
+    if title <> ""
+        Vod_AddHits(hits, seenHit, Vod_FindByTitle(title, k, ""))
+        key = Vod_Key(title)
+        if key = "legends of tomorrow" then Vod_AddHits(hits, seenHit, Vod_FindByTitle("DC's Legends of Tomorrow", k, ""))
+        if key = "dc s legends of tomorrow" then Vod_AddHits(hits, seenHit, Vod_FindByTitle("Legends of Tomorrow", k, ""))
+    end if
     seen = {}
     epCount = 0
     for each h in hits
@@ -683,7 +697,10 @@ function Vod_Streams(title as string, kind as string, ids as object) as object
                 for each ep in eps
                     if ep.s = season and ep.e = episode and not seen.DoesExist(ep.url)
                         seen[ep.url] = true
-                        out.Push({ name: "IPTV", desc: desc, url: ep.url, filename: Vod_File(ep.url) })
+                        audio = Lang_Norm(Str_Of(ep.audioLang))
+                        audioLabel = "Audio language unknown"
+                        if audio <> "" and audio <> "und" then audioLabel = Lang_Name(audio) + " audio"
+                        out.Push({ name: "IPTV", desc: desc + Chr(10) + audioLabel, url: ep.url, filename: Vod_File(ep.url), audioLang: audio })
                     end if
                 end for
             end if
@@ -702,7 +719,18 @@ function Vod_Streams(title as string, kind as string, ids as object) as object
         end if
     end for
     Dbg_Log("vod streams " + k + " ids=" + FormatJson(ids) + " refs=" + FormatJson(refs) + " tmdb=" + FormatJson(tmdbIds) + " hits=" + hits.Count().ToStr() + " eps=" + epCount.ToStr() + " found=" + out.Count().ToStr())
-    return out
+    device = Lang_Device()
+    preferred = []
+    other = []
+    for each stream in out
+        if Lang_Matches(Str_Of(stream.audioLang), device)
+            preferred.Push(stream)
+        else
+            other.Push(stream)
+        end if
+    end for
+    preferred.Append(other)
+    return preferred
 end function
 
 function Vod_File(url as string) as string

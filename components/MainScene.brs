@@ -46,6 +46,7 @@ sub init()
     m.streamsScreen = m.top.findNode("streamsScreen")
     m.trailerPlayer = m.top.findNode("trailerPlayer")
     m.sheet = m.top.findNode("sheet")
+    m.calendar = invalid
     m.ratePanel = m.top.findNode("ratePanel")
     m.ratePanel.observeField("result", "onRatePanel")
     m.auth = m.top.findNode("auth")
@@ -472,6 +473,11 @@ end sub
 sub Profile_Enter(pid as string)
     changed = St_Settings().active <> pid or not m.homeLoaded
     St_SetActiveProfile(pid)
+    if changed then ProgrammeCalendarReset(Iptv_Pid())
+    if changed then Rs_EventsReset()
+    if changed then SportsChannels_Reset()
+    if changed then CalendarChannelCancel()
+    if changed then Local_Reset()
     m.profiles.visible = false
     applyTheme()
     if changed
@@ -520,7 +526,7 @@ sub Source_Check()
     if Str_Of(m.sourceProfile) <> Iptv_Pid() then return
     m.sourceProfile = invalid
     if Source_Configured() or m.page <> "home" or overlayOpen() then return
-    openMenu("addSource", {})
+    openMenu("addSource", { onboarding: true })
 end sub
 
 sub Source_Task(mode as string, params as object)
@@ -960,7 +966,7 @@ sub showEmptyState(addonCount as integer, failed as integer)
 end sub
 
 function overlayOpen() as boolean
-    return m.ambient.active or m.sheet.visible or m.ratePanel.visible or m.updatePrompt.visible or m.auth.visible or m.trackAuth.visible or m.partyPanel.visible or m.partyJoin.visible or m.player.visible or m.trailerOpen or m.profiles.visible or m.streamsOpen or m.stack.Count() > 0 or m.detailsOpen or m.settingsOpen
+    return m.ambient.active or m.sheet.visible or Local_Visible() or Rs_EventsViewVisible() or ProgrammeCalendarVisible() or m.ratePanel.visible or m.updatePrompt.visible or m.auth.visible or m.trackAuth.visible or m.partyPanel.visible or m.partyJoin.visible or m.player.visible or m.trailerOpen or m.profiles.visible or m.streamsOpen or m.stack.Count() > 0 or m.detailsOpen or m.settingsOpen
 end function
 
 sub focusCurrent()
@@ -990,10 +996,16 @@ sub focusCurrent()
         m.trailerPlayer.setFocus(true)
     else if m.player.visible
         m.player.setFocus(true)
+    else if ProgrammeCalendarVisible()
+        m.calendar.setFocus(true)
+    else if Local_Visible()
+        m.localView.setFocus(true)
     else if m.streamsOpen
         m.streamsScreen.setFocus(true)
     else if m.profiles.visible
         m.profiles.setFocus(true)
+    else if Rs_EventsViewVisible()
+        m.rsEventView.setFocus(true)
     else if m.stack.Count() > 0
         m.list.setFocus(true)
     else if m.settingsOpen
@@ -1026,7 +1038,15 @@ sub onNavLeave()
         return
     end if
     m.area = "page"
-    focusPage()
+    if Local_Visible()
+        m.localView.setFocus(true)
+        if m.local.phase<>"" then m.localTimer.control="start"
+    else if Rs_EventsViewVisible()
+        m.rsEventView.setFocus(true)
+        Rs_EventsNext()
+    else
+        focusPage()
+    end if
 end sub
 
 sub onSettingsLeave()
@@ -1037,12 +1057,31 @@ end sub
 sub onNavChosen()
     m.lastAct = "onNavChosen"
     choice = m.nav.chosen
+    Rs_MySportsCancel()
+    SportsChannels_Reset()
+    CalendarChannelCancel()
+    if choice<>"local" then Local_Reset()
+    if choice<>"calendar" and m.calendar<>invalid
+        m.calendar.visible=false
+        CalendarFeedCancel()
+    end if
+    if Rs_EventsActive()
+        Rs_EventsCancel()
+        m.rsEvents.active = false
+        Rs_EventsViewRelease()
+    end if
     if m.settingsOpen and choice <> "settings"
         m.settingsOpen = false
         m.settings.visible = false
     end if
     if choice = "profile"
         showProfiles()
+    else if choice = "local"
+        RoosterLocalLoad("")
+    else if choice = "sports"
+        Rs_GamesSheet()
+    else if choice = "calendar"
+        OpenProgrammeCalendar()
     else if choice = "settings"
         openSettings()
     else
@@ -1108,14 +1147,17 @@ sub Hero_Prefetch(rows as object)
     if type(focus) <> "roArray" or focus.Count() < 2 or rows.content = invalid then return
     items = []
     row = rows.content.getChild(focus[0])
+    light = Perf_Light()
     if row <> invalid
-        for each offset in [1, 2, -1]
+        offsets = [1, -1]
+        if light then offsets = [1]
+        for each offset in offsets
             item = row.getChild(focus[1] + offset)
             if item <> invalid then items.Push(item)
         end for
     end if
     below = rows.content.getChild(focus[0] + 1)
-    if below <> invalid and below.getChildCount() > 0 then items.Push(below.getChild(0))
+    if not light and below <> invalid and below.getChildCount() > 0 then items.Push(below.getChild(0))
     preload = []
     queue = []
     for each item in items
@@ -1605,7 +1647,7 @@ sub onKeyboardButton()
     text = Kb_Text(dlg)
     dlg.close = true
     if choice <> 0 then return
-    if text = "" and m.kbKind <> "regex" and m.kbKind <> "customPoster" and m.kbKind <> "integKey" and m.kbKind <> "srvPass" and m.kbKind <> "debKey" and m.kbKind <> "cloudSearch" then return
+    if text = "" and m.kbKind <> "regex" and m.kbKind <> "customPoster" and m.kbKind <> "integKey" and m.kbKind <> "srvPass" and m.kbKind <> "debKey" and m.kbKind <> "cloudSearch" and m.kbKind <> "guideSearch" then return
     handleKeyboard(m.kbKind, text, m.kbData)
 end sub
 
