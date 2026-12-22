@@ -1,4 +1,17 @@
-"""Build a Roku store candidate with add-on operations removed from packaged code."""
+"""Build Roku store candidates with add-on operations removed from packaged code.
+
+Default (no arguments) behavior is unchanged: it transforms the legacy
+iptv-lite ZIP into dist/roostertv-roku-store-candidate.zip.
+
+Product mode:
+    python tools/package_store.py --product connect
+    python tools/package_store.py --product full
+transform the isolated Connect-only and Connect+Full ZIPs into separate store
+candidates. Product mode removes web/setup pages, adds public_store=1 and
+strips any matching add-on operations that are present, without requiring
+full-app symbols to exist in the Connect-only build.
+"""
+import argparse
 from pathlib import Path
 import re
 import zipfile
@@ -29,6 +42,12 @@ RETURNS = {
 seen = set()
 pattern = re.compile(r"(?im)^(function|sub) ([a-z_0-9]+)\([^\n]*\)[^\n]*\n.*?^end \1[^\n]*", re.S)
 
+PRODUCTS = {
+    "legacy": ("dist/roostertv-roku-iptv-lite.zip", "dist/roostertv-roku-store-candidate.zip", True),
+    "connect": ("dist/roostertv-roku-connect.zip", "dist/roostertv-roku-connect-store.zip", False),
+    "full": ("dist/roostertv-roku-connect-full.zip", "dist/roostertv-roku-connect-full-store.zip", False),
+}
+
 
 def strip_operations(text):
     def replace(match):
@@ -41,10 +60,8 @@ def strip_operations(text):
     return pattern.sub(replace, text)
 
 
-def build():
+def transform(source, output, strict):
     seen.clear()
-    source = ROOT / "dist/roostertv-roku-iptv-lite.zip"
-    output = ROOT / "dist/roostertv-roku-store-candidate.zip"
     with zipfile.ZipFile(source) as original, zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as target:
         for name in original.namelist():
             if name.startswith("web/"):
@@ -80,12 +97,14 @@ def build():
             elif name.startswith("web/") and name.endswith(".html"):
                 data = b'<!doctype html><title>RoosterTV</title><p>Manage your sources in TV Settings.</p>'
             elif name == "manifest":
-                data += b"\npublic_store=1\n"
+                if b"public_store=" not in data:
+                    data += b"\npublic_store=1\n"
             target.writestr(name, data)
-    missing = set(RETURNS) - seen
-    if missing:
-        output.unlink()
-        raise RuntimeError("Store operations missing from package: " + ", ".join(sorted(missing)))
+    if strict:
+        missing = set(RETURNS) - seen
+        if missing:
+            Path(output).unlink()
+            raise RuntimeError("Store operations missing from package: " + ", ".join(sorted(missing)))
     with zipfile.ZipFile(output) as package:
         assert package.testzip() is None
         for name in package.namelist():
@@ -95,8 +114,31 @@ def build():
                     key = match.group(2)
                     if key in RETURNS:
                         assert match.group().splitlines()[1].strip() == RETURNS[key], (name, key)
+        manifest = package.read("manifest").decode("utf8", "replace")
+        assert "public_store=1" in manifest
+        if "connect_product=" in manifest:
+            product = [line.split("=", 1)[1].strip() for line in manifest.splitlines() if line.startswith("connect_product=")][0]
+            assert "connect_full_scene" not in manifest or product == "full"
     print(output)
 
 
+def build(product="legacy"):
+    if product not in PRODUCTS:
+        raise SystemExit("Unknown product: " + product)
+    source_rel, output_rel, strict = PRODUCTS[product]
+    source = ROOT / source_rel
+    output = ROOT / output_rel
+    if not source.exists():
+        raise SystemExit("Missing input package: " + str(source))
+    transform(source, output, strict)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Build Roku store candidates.")
+    parser.add_argument("--product", choices=sorted(PRODUCTS), default="legacy")
+    args = parser.parse_args()
+    build(args.product)
+
+
 if __name__ == "__main__":
-    build()
+    main()

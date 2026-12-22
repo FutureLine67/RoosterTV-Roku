@@ -332,6 +332,25 @@ It checks the manifest and every `pkg:/` reference first, then writes three ZIPs
 
 Add `--check` to run the checks without writing the ZIPs.
 
+### Connect products
+
+Rooster TV Connect builds two separate products from this checkout:
+
+| ZIP | Product |
+| --- | --- |
+| `dist/roostertv-roku-connect.zip` | Connect only (receiver and required dependencies only) |
+| `dist/roostertv-roku-connect-full.zip` | Connect + Full app |
+
+```
+python3 tools/package_connect.py --check
+python3 tools/package_connect.py
+python3 tools/package_store.py --product connect
+python3 tools/package_store.py --product full
+python3 tools/test_connect_package.py
+```
+
+Both products open Connect first. The combined product adds **Open full Rooster TV** and **Settings -> Return to Connect**. See `CONNECT.md` for the receiver design, allowlist rules and current verification gaps.
+
 The IPTV ZIPs add `edition=iptv` to the manifest inside the ZIP, and the IPTV Lite ZIP also adds `lite=1`. The manifest in the repository stays as it is. If you build the ZIP by hand instead, add those lines to `manifest` before zipping and include `web` in the archive:
 
 ```

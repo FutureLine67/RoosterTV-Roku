@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ConnectScene" extends="Scene">
+    <interface>
+        <field id="externalInput" type="assocarray" alwaysNotify="true" onChange="onExternalInput" />
+        <field id="deepLink" type="assocarray" alwaysNotify="true" onChange="onDeepLink" />
+        <field id="memWarning" type="boolean" alwaysNotify="true" onChange="onMemWarning" />
+        <field id="exitApp" type="boolean" />
+        <field id="shutdown" type="boolean" alwaysNotify="true" onChange="onShutdown" />
+        <field id="openFullRequested" type="boolean" alwaysNotify="true" />
+        <field id="fullDeepLink" type="assocarray" />
+        <field id="fullExternalInput" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/connect/ConnectScene.brs" />
+</component>

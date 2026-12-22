@@ -1,32 +1,26 @@
 sub Main(args as dynamic)
-    screen = CreateObject("roSGScreen")
     port = CreateObject("roMessagePort")
-    screen.SetMessagePort(port)
-
     lang = UiLanguage()
     table = {}
     if lang <> "es"
         parsed = ParseJson(ReadAsciiFile("pkg:/locale/" + lang + ".json"))
         if type(parsed) = "roAssociativeArray" then table = parsed
     end if
-    screen.getGlobalNode().addFields({ uiLang: lang, i18n: table })
 
-    sceneName = "MainScene"
-    model = UCase(CreateObject("roDeviceInfo").GetModel())
-    for each old in ["5000X", "6000X", "4200X", "3600X", "3700X", "3710X", "3800X", "3810X", "3811X", "3900X", "3910X"]
-        if model = old then sceneName = "MainSceneBase"
-    end for
-    scene = screen.CreateScene(sceneName)
-    if scene = invalid then scene = screen.CreateScene("MainSceneBase")
-    scene.observeField("exitApp", port)
-    screen.Show()
+    manifest = Main_Manifest()
+    product = LCase(Str_Of(manifest["connect_product"]))
+    fullScene = ""
+    fullFallback = ""
+    if product = "full"
+        fullScene = Str_Of(manifest["connect_full_scene"])
+        fullFallback = Str_Of(manifest["connect_full_fallback"])
+    end if
+    if fullScene = "" then fullFallback = ""
 
-    if type(args) = "roAssociativeArray" and args.addon_url <> invalid
-        scene.externalInput = args
-    end if
-    if type(args) = "roAssociativeArray" and args.contentId <> invalid
-        scene.deepLink = { contentId: args.contentId, mediaType: args.mediaType }
-    end if
+    pendingArgs = args
+    mode = "connect"
+    pendingDeep = invalid
+    pendingExternal = invalid
 
     input = CreateObject("roInput")
     input.SetMessagePort(port)
@@ -40,24 +34,108 @@ sub Main(args as dynamic)
     devInfo.EnableLowGeneralMemoryEvent(true)
 
     while true
-        msg = wait(0, port)
-        msgType = type(msg)
-        if msgType = "roSGScreenEvent"
-            if msg.IsScreenClosed() then return
-        else if msgType = "roSGNodeEvent"
-            if msg.getField() = "exitApp" and msg.getData() = true then return
-        else if msgType = "roAppMemoryNotificationEvent" or msgType = "roDeviceInfoEvent"
-            scene.memWarning = true
-        else if msgType = "roInputEvent"
-            info = msg.GetInfo()
-            if info <> invalid and info.contentId <> invalid
-                scene.deepLink = { contentId: info.contentId, mediaType: info.mediaType }
-            else if info <> invalid
-                scene.externalInput = info
+        screen = CreateObject("roSGScreen")
+        screen.SetMessagePort(port)
+        screen.getGlobalNode().addFields({ uiLang: lang, i18n: table })
+        sceneName = "ConnectScene"
+        if mode = "full" and fullScene <> "" then sceneName = fullScene
+        scene = screen.CreateScene(sceneName)
+        if scene = invalid and mode = "full" and fullFallback <> ""
+            sceneName = fullFallback
+            scene = screen.CreateScene(sceneName)
+        end if
+        if scene = invalid
+            sceneName = "ConnectScene"
+            mode = "connect"
+            scene = screen.CreateScene(sceneName)
+        end if
+        if scene = invalid then return
+        scene.observeField("exitApp", port)
+        if mode = "full" then scene.observeField("returnToConnect", port)
+        screen.Show()
+
+        if mode = "full"
+            if type(pendingArgs) = "roAssociativeArray" and pendingArgs.addon_url <> invalid
+                scene.externalInput = pendingArgs
+            else if type(pendingExternal) = "roAssociativeArray"
+                scene.externalInput = pendingExternal
+            end if
+            if type(pendingArgs) = "roAssociativeArray" and pendingArgs.contentId <> invalid
+                scene.deepLink = { contentId: pendingArgs.contentId, mediaType: pendingArgs.mediaType }
+            else if type(pendingDeep) = "roAssociativeArray"
+                scene.deepLink = pendingDeep
+            end if
+        else
+            if type(pendingArgs) = "roAssociativeArray" and pendingArgs.contentId <> invalid
+                scene.deepLink = { contentId: pendingArgs.contentId, mediaType: pendingArgs.mediaType }
+            else if type(pendingDeep) = "roAssociativeArray"
+                scene.deepLink = pendingDeep
+            end if
+            if type(pendingArgs) = "roAssociativeArray" and pendingArgs.addon_url <> invalid
+                scene.externalInput = pendingArgs
+            else if type(pendingExternal) = "roAssociativeArray"
+                scene.externalInput = pendingExternal
             end if
         end if
+        pendingArgs = invalid
+        pendingDeep = invalid
+        pendingExternal = invalid
+
+        leaving = false
+        while not leaving
+            msg = wait(0, port)
+            msgType = type(msg)
+            if msgType = "roSGScreenEvent"
+                if msg.IsScreenClosed()
+                    if mode = "connect" then scene.shutdown = true
+                    return
+                end if
+            else if msgType = "roSGNodeEvent"
+                field = msg.getField()
+                if field = "exitApp" and msg.getData() = true
+                    if mode = "connect" then scene.shutdown = true
+                    screen.Close()
+                    return
+                else if field = "openFullRequested" and mode = "connect" and msg.getData() = true
+                    pendingDeep = scene.fullDeepLink
+                    pendingExternal = scene.fullExternalInput
+                    scene.shutdown = true
+                    mode = "full"
+                    leaving = true
+                    screen.Close()
+                else if field = "returnToConnect" and mode = "full" and msg.getData() = true
+                    mode = "connect"
+                    leaving = true
+                    screen.Close()
+                end if
+            else if msgType = "roAppMemoryNotificationEvent" or msgType = "roDeviceInfoEvent"
+                if scene.hasField("memWarning") then scene.memWarning = true
+            else if msgType = "roInputEvent"
+                info = msg.GetInfo()
+                if info <> invalid and info.contentId <> invalid
+                    if mode = "full" then scene.deepLink = { contentId: info.contentId, mediaType: info.mediaType }
+                else if info <> invalid
+                    if mode = "full" then scene.externalInput = info
+                    else if scene.hasField("externalInput") then scene.externalInput = info
+                end if
+            end if
+        end while
     end while
 end sub
+
+function Main_Manifest() as object
+    out = {}
+    raw = ReadAsciiFile("pkg:/manifest")
+    if type(raw) <> "roString" then return out
+    for each line in raw.Split(Chr(10))
+        clean = line.Trim()
+        if clean <> "" and Left(clean, 1) <> "#" and Instr(1, clean, "=") > 0
+            parts = clean.Split("=")
+            if parts.Count() >= 2 then out[LCase(parts[0].Trim())] = parts[1].Trim()
+        end if
+    end for
+    return out
+end function
 
 function UiLanguage() as string
     choice = "en"

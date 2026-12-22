@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ConnectReceiver" extends="Group">
+    <interface>
+        <field id="keyInput" type="assocarray" alwaysNotify="true" onChange="onKeyInput" />
+        <field id="memWarning" type="boolean" alwaysNotify="true" onChange="onMemWarning" />
+        <field id="shutdown" type="boolean" alwaysNotify="true" onChange="onShutdown" />
+        <field id="openFullRequested" type="boolean" alwaysNotify="true" />
+        <field id="externalHint" type="boolean" alwaysNotify="true" onChange="onExternalHint" />
+        <field id="deepLinkHint" type="boolean" alwaysNotify="true" onChange="onDeepLinkHint" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/I18n.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Util.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Http.brs" />
+    <script type="text/brightscript" uri="pkg:/components/Connect.brs" />
+    <script type="text/brightscript" uri="pkg:/components/connect/ConnectReceiver.brs" />
+    <children>
+        <Video id="video" translation="[0, 0]" width="1920" height="1080" visible="false" enableUI="false" enableTrickPlay="false" />
+        <Group id="uiLayer">
+            <Rectangle id="bg" width="1920" height="1080" color="0x0C0C0FFF" />
+            <Label id="brand" text="Rooster TV Connect" translation="[120, 70]" width="1680" height="60" font="font:LargeBoldSystemFont" color="0xF2F4F7FF" />
+            <Label id="tvName" text="" translation="[120, 140]" width="1680" height="50" font="font:MediumSystemFont" color="0x9AA7B4FF" />
+            <Label id="status" text="" translation="[120, 210]" width="1680" height="70" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+            <Label id="body" text="" translation="[120, 300]" width="1600" height="220" wrap="true" font="font:MediumSystemFont" color="0xC7D0DAFF" />
+            <Label id="code" text="" translation="[120, 360]" width="1680" height="140" font="font:LargeBoldSystemFont" color="0x7C4DFFFF" />
+            <Label id="focusLabel" text="" translation="[120, 760]" width="1680" height="70" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+            <Label id="hint" text="" translation="[120, 940]" width="1680" height="70" wrap="true" font="font:SmallSystemFont" color="0x8E9AA6FF" />
+            <Group id="promptPanel" visible="false">
+                <Rectangle width="1600" height="420" translation="[120, 300]" color="0x18212BFF" />
+                <Label id="promptLabel" text="" translation="[170, 340]" width="1500" height="180" wrap="true" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+                <Label id="promptChoice" text="" translation="[170, 560]" width="1500" height="70" font="font:LargeBoldSystemFont" color="0x7C4DFFFF" />
+                <Label id="promptHint" text="Local TV remote only. Remote keys cannot approve this prompt." translation="[170, 640]" width="1500" height="50" font="font:SmallSystemFont" color="0x9AA7B4FF" />
+            </Group>
+            <Group id="upNextPanel" visible="false">
+                <Rectangle width="1100" height="210" translation="[700, 780]" color="0x18212BFF" />
+                <Label id="upNextLabel" text="" translation="[740, 810]" width="1020" height="80" wrap="true" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+                <Label id="upNextHint" text="" translation="[740, 900]" width="1020" height="60" wrap="true" font="font:SmallSystemFont" color="0x9AA7B4FF" />
+            </Group>
+        </Group>
+        <ConnectTask id="pollTask" />
+        <ConnectTask id="sendTask" />
+        <Timer id="tickTimer" repeat="true" duration="1" />
+    </children>
+</component>
