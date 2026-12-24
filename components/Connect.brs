@@ -308,7 +308,7 @@ end function
 
 function Connect_Capabilities() as object
     return {
-        actions: ["setPlaying", "seekTo", "goLive", "stop", "showInfo", "cancelNext"],
+        actions: ["setPlaying", "seekTo", "goLive", "stop", "showInfo", "dismissInfo", "cancelNext"],
         navigation: ["up", "down", "left", "right", "select", "back", "appHome"],
         exactLookupKinds: ["live", "movie", "episode"],
         handoffKinds: ["live", "movie", "episode", "catchup"],

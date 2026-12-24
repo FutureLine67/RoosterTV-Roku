@@ -68,7 +68,6 @@ sub init()
     m.infoVisible = false
     m.lastRoutineAt = 0
     m.refreshUrl = ""
-    m.refreshRetried = false
     m.upNextPanel = m.top.findNode("upNextPanel")
     m.upNextLabel = m.top.findNode("upNextLabel")
     m.upNextHint = m.top.findNode("upNextHint")
@@ -180,6 +179,12 @@ sub onPollResult()
         StartOpen()
         return
     end if
+    if code = "STALE_STATE"
+        Connect_ForgetSession()
+        m.session = invalid
+        StartOpen()
+        return
+    end if
     SchedulePollRetry()
 end sub
 
@@ -258,7 +263,7 @@ function HandleCommand(cmd as object) as object
     if action = "back" and m.prompts.Count() > 0
         return { status: "failed", error: { code: "NOT_ALLOWED", message: "The TV must decide this prompt locally." } }
     end if
-    if action = "setPlaying" or action = "seekTo" or action = "goLive" or action = "stop" or action = "showInfo" or action = "cancelNext" or action = "setAudioTrack" or action = "setSubtitleTrack"
+    if action = "setPlaying" or action = "seekTo" or action = "goLive" or action = "stop" or action = "showInfo" or action = "dismissInfo" or action = "cancelNext" or action = "setAudioTrack" or action = "setSubtitleTrack"
         if m.active = invalid then return { status: "failed", error: { code: "STALE_STATE", message: "Nothing is playing on the TV." } }
         if expectedSession <> "" and expectedSession <> m.active.sessionId
             return { status: "failed", error: { code: "STALE_STATE", message: "The TV is on another session." } }
@@ -304,6 +309,11 @@ function HandleCommand(cmd as object) as object
         m.overlayVisible = true
         return { status: "applied", result: { visible: true } }
     end if
+    if action = "dismissInfo"
+        m.infoVisible = false
+        m.overlayVisible = false
+        return { status: "applied", result: { visible: false } }
+    end if
     if action = "cancelNext"
         if m.active <> invalid
             if m.active.nextOffered and not m.active.waitingAdvance
@@ -316,6 +326,9 @@ function HandleCommand(cmd as object) as object
     end if
     if action = "setAudioTrack" or action = "setSubtitleTrack"
         return { status: "failed", error: { code: "NOT_ALLOWED", message: "Track changes are not available on this TV build." } }
+    end if
+    if action = "setRate" or action = "setQuality"
+        return { status: "failed", error: { code: "NOT_ALLOWED", message: "This TV player does not support that control." } }
     end if
     if action = "stop"
         FinishActive("stopped", "ended")
@@ -399,7 +412,7 @@ function CmdOpenItem(cmd as object, args as object) as object
         nextRef: "", nextContent: invalid, nextPreview: invalid,
         nextOffered: false, nextDismissed: false, nextDeadlineMs: 0, nextCountdownSec: 0,
         nextAuto: false, nextEnded: false, waitingAdvance: false,
-        refreshUrl: "", refreshRetried: false, profileId: 0
+        refreshUrl: "", refreshRetried: false, streamKind: "", profileId: 0
     }
     if m.active.ownerKind = "member" and (m.active.sourceMode = "tv" or m.active.sourceMode = "local")
         pid = Connect_LocalProfileEventId()
@@ -467,6 +480,7 @@ function OpenMedia(gen as integer, url as string, contentType as string, startMs
     content.url = url
     content.title = m.active.title
     content.streamFormat = StreamFormat(contentType)
+    m.active.streamKind = contentType
     m.video.content = content
     m.active.startedAtMs = NowMs()
     m.active.state = "opening"
@@ -564,8 +578,7 @@ sub onVideoState()
         return
     end if
     if st = "error"
-        if not m.refreshRetried and m.refreshUrl <> ""
-            m.refreshRetried = true
+        if m.active <> invalid and not m.active.refreshRetried and m.refreshUrl <> ""
             m.active.refreshRetried = true
             RetryWithRefreshedUrl(gen)
             return
@@ -582,7 +595,7 @@ sub RetryWithRefreshedUrl(gen as integer)
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     content.title = m.active.title
-    content.streamFormat = "hls"
+    content.streamFormat = StreamFormat(Str_Of(m.active.streamKind))
     m.video.content = content
     m.video.visible = true
     m.video.control = "play"
@@ -1090,7 +1103,7 @@ sub HandleAdvanceResult(params as object, result as object)
             nextRef: "", nextContent: invalid, nextPreview: invalid,
             nextOffered: false, nextDismissed: false, nextDeadlineMs: 0, nextCountdownSec: 0,
             nextAuto: false, nextEnded: false, waitingAdvance: false,
-            refreshUrl: "", refreshRetried: false, profileId: profileId
+            refreshUrl: "", refreshRetried: false, streamKind: "", profileId: profileId
         }
         m.view = "player"
         if mode = "local"
@@ -1445,8 +1458,11 @@ sub Render()
     else
         m.tvName.text = Connect_TvName()
         if m.statusLine <> "" then m.status.text = m.statusLine else m.status.text = "Ready to play"
-        if m.bodyText <> "" then m.body.text = m.bodyText else m.body.text = IdleText()
-        m.body.text = m.body.text + Chr(10) + Chr(10) + m.bodyText
+        if m.bodyText <> ""
+            m.body.text = IdleText() + Chr(10) + Chr(10) + m.bodyText
+        else
+            m.body.text = IdleText()
+        end if
     end if
     if m.lowMemory then m.body.maxLines = 3
     if m.actions.Count() > 0
@@ -1637,9 +1653,25 @@ sub HandleSendResult(tag as string, result as object, params as object)
     end if
     if tag = "refresh"
         if ok and type(res) = "roAssociativeArray" and type(res.descriptor) = "roAssociativeArray"
-            if m.active <> invalid
+            if m.active <> invalid and m.active.generation = ToInt(params.generation, m.active.generation) and m.active.sessionId = Str_Of(params.sessionId) and m.active.itemId = Str_Of(params.itemId)
                 m.active.mediaExpiresAtMs = Connect_Num(res.expiresAtMs, 0)
                 m.refreshUrl = Str_Of(res.descriptor.url)
+            end if
+        end if
+        return
+    end if
+    if tag = "heartbeat"
+        if not ok and m.session <> invalid
+            code = ""
+            if type(result.error) = "roAssociativeArray" then code = Str_Of(result.error.code)
+            if code = "STALE_STATE" or code = "AUTH_REQUIRED"
+                Connect_ForgetSession()
+                m.session = invalid
+                if m.polling
+                    m.pollTask.control = "STOP"
+                    m.polling = false
+                end if
+                StartOpen()
             end if
         end if
         return
@@ -1771,9 +1803,13 @@ sub HandleOpenResult(result as object)
     m.focusIndex = 0
     m.statusLine = "Can't connect"
     m.bodyText = Connect_Message(result)
-    m.hintText = "Check the TV network, then press Select on Reconnect TV."
     m.session = invalid
-    if result.status = 401 and Connect_AccountToken() <> "" then m.needsGuestChoice = true
+    if result.status = 401 and Connect_AccountToken() <> ""
+        m.needsGuestChoice = true
+        m.hintText = "Choose Use TV without account, or check the TV network and press Select on Reconnect TV."
+    else
+        m.hintText = "Check the TV network, then press Select on Reconnect TV."
+    end if
     Render()
 end sub
 
@@ -1808,7 +1844,7 @@ sub CheckMediaRefresh()
     m.active.mediaExpiresAtMs = now + 60000
     QueueSend("mediaRefresh", {
         sessionId: m.active.sessionId, itemId: m.active.itemId,
-        mediaAccessId: m.active.mediaAccessId
+        mediaAccessId: m.active.mediaAccessId, generation: m.active.generation
     }, "refresh")
 end sub
 
