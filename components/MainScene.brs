@@ -28,7 +28,19 @@ sub init()
     m.accountTask = invalid
     m.profiles = m.top.findNode("profiles")
     m.player = m.top.findNode("player")
+    m.connectCover = m.top.findNode("connectCover")
     m.playerVideo = m.player.video
+    m.connectMode = false
+    m.connectClearing = false
+    m.connectReceiver = invalid
+    m.connectReq = invalid
+    if m.global <> invalid and m.global.hasField("connectPlayback")
+        req = m.global.connectPlayback
+        if type(req) = "roAssociativeArray" and Str_Of(req.url) <> ""
+            m.connectReq = req
+            m.connectMode = true
+        end if
+    end if
     m.loading = m.top.findNode("loading")
     m.skeleton = m.top.findNode("skeleton")
     m.spinner = m.top.findNode("spinner")
@@ -202,14 +214,27 @@ sub init()
     startServer()
 
     applyTheme()
-    if Auth_ShouldGate()
-        Auth_Open("onboarding")
-    else
-        Profile_Startup()
+    if Connect_OnlyBuild() and m.connectReq = invalid
+        ' Connect-only builds hide the full app UI. MainScene only hosts the
+        ' Connect player for a valid playback request.
+        m.top.returnToConnect = true
+        return
     end if
-    if m.auth.visible or m.profiles.visible then Launch_Done()
-    startQuietSync()
-    Update_Start()
+    if m.connectReq <> invalid
+        ' Cover the full app UI while this scene only hosts Connect playback, so
+        ' the full app never shows between player close and return to Connect.
+        if m.connectCover <> invalid then m.connectCover.visible = true
+        Launch_Done()
+    else
+        if Auth_ShouldGate()
+            Auth_Open("onboarding")
+        else
+            Profile_Startup()
+        end if
+        if m.auth.visible or m.profiles.visible then Launch_Done()
+        startQuietSync()
+        Update_Start()
+    end if
     m.uiClock = CreateObject("roTimespan")
     m.uiWatch = m.top.createChild("Timer")
     m.uiWatch.duration = 2
@@ -218,7 +243,118 @@ sub init()
     m.uiWatch.observeField("fire", "onUiWatch")
     m.uiWatch.control = "start"
     Log_Start()
-    startOpening()
+    if m.connectReq <> invalid
+        Connect_HostStart(m.connectReq)
+    else
+        startOpening()
+    end if
+end sub
+
+' ---- Connect playback hosted in the full player --------------------------
+
+sub Connect_HostStart(handoff as object)
+    if type(handoff) <> "roAssociativeArray" then return
+    url = Str_Of(handoff.url)
+    if LCase(Left(url, 8)) <> "https://" then return
+    if m.player = invalid or m.playerVideo = invalid then return
+    m.connectMode = true
+    m.connectClearing = false
+    active = handoff.active
+    videoId = "connect:direct"
+    if type(active) = "roAssociativeArray"
+        videoId = "connect:" + Str_Of(active.sessionId) + ":" + Str_Of(active.itemId)
+    end if
+    host = {
+        url: url,
+        headers: handoff.headers,
+        kind: Str_Of(handoff.kind),
+        title: Str_Of(handoff.title),
+        startMs: ToInt(handoff.startMs, 0),
+        videoId: videoId
+    }
+    hostGlobal = {
+        url: url,
+        headers: host.headers,
+        kind: host.kind,
+        title: host.title,
+        startMs: host.startMs,
+        active: active,
+        cursor: ToInt(handoff.cursor, 0)
+    }
+    if m.global <> invalid
+        ' Node references stay in a node field: SceneGraph fields of type
+        ' assocarray must not carry node objects.
+        if not m.global.hasField("connectHostVideo") then m.global.addField("connectHostVideo", "node", true)
+        if not m.global.hasField("connectHost") then m.global.addField("connectHost", "assocarray", true)
+        m.global.connectHostVideo = m.playerVideo
+        m.global.connectHost = hostGlobal
+    end if
+    recv = CreateObject("roSGNode", "ConnectReceiver")
+    if recv = invalid then return
+    recv.id = "connectReceiver"
+    m.top.appendChild(recv)
+    m.connectReceiver = recv
+    recv.observeField("hostCommand", "onConnectHostCommand")
+    recv.observeField("exitToConnect", "onConnectExitToConnect")
+    recv.observeField("overlayActive", "onConnectOverlayChange")
+    Connect_BeginPlayback(host)
+end sub
+
+sub onConnectHostCommand()
+    if m.connectReceiver = invalid then return
+    cmd = m.connectReceiver.hostCommand
+    if type(cmd) <> "roAssociativeArray" then return
+    kind = Str_Of(cmd.type)
+    if kind = "clear"
+        m.connectClearing = true
+        if m.player <> invalid and m.player.visible then closePlayer(false)
+        m.connectClearing = false
+        return
+    end if
+    if kind = "play"
+        url = Str_Of(cmd.url)
+        if LCase(Left(url, 8)) <> "https://" then return
+        Connect_BeginPlayback({
+            url: url,
+            headers: cmd.headers,
+            kind: Str_Of(cmd.kind),
+            title: Str_Of(cmd.title),
+            startMs: ToInt(cmd.startMs, 0),
+            videoId: Str_Of(cmd.videoId)
+        })
+        if Bool_Of(m.connectReceiver.overlayActive, false) then onConnectOverlayChange()
+    end if
+end sub
+
+sub onConnectExitToConnect()
+    if m.connectReceiver = invalid then return
+    if m.connectReceiver.exitToConnect = true
+        m.connectMode = false
+        m.connectClearing = true
+        if m.player <> invalid and m.player.visible then closePlayer(false)
+        m.top.returnToConnect = true
+    end if
+end sub
+
+' While a Connect approval prompt or the Up Next card is over the Nuvio player,
+' the player gives up focus so remote keys reach MainScene and go to the receiver.
+sub onConnectOverlayChange()
+    if m.connectReceiver = invalid then return
+    if Bool_Of(m.connectReceiver.overlayActive, false)
+        if m.player <> invalid and m.player.visible then m.player.setFocus(false)
+        m.top.setFocus(true)
+    else
+        if m.player <> invalid and m.player.visible then m.player.setFocus(true)
+    end if
+end sub
+
+sub onConnectOverlayKey(key as string, press as boolean)
+    if m.connectReceiver = invalid then return
+    mapped = key
+    if key = "OK" then mapped = "select"
+    if key = "options" or key = "info" then mapped = "info"
+    if mapped <> "select" and mapped <> "back" and mapped <> "left" and mapped <> "right" and mapped <> "up" and mapped <> "down" and mapped <> "info" then return
+    m.connectReceiver.keyInput = { key: mapped, press: press }
 end sub
 
 sub startOpening()
@@ -1705,6 +1841,14 @@ function onKeyEvent(key as string, press as boolean) as boolean
         stopOpening()
         return true
     end if
+    if m.connectReceiver <> invalid and Bool_Of(m.connectReceiver.overlayActive, false)
+        onConnectOverlayKey(key, press)
+        return true
+    end if
+    if Bool_Of(m.connectMode, false) and Connect_OnlyBuild()
+        ' Connect-only builds never navigate the full app UI behind the player.
+        return true
+    end if
     if press then m.lastAct = "key " + key + " " + Str_Of(m.page) + "/" + Str_Of(m.area)
     Ambient_Poke()
     if m.ambient.active
@@ -2385,6 +2529,22 @@ function Gif_Spot(card as object) as dynamic
         if type(offset) = "roArray" and offset.Count() > 1 then y = y + offset[1]
     end if
     return [x, y]
+end function
+
+' True for the Connect-only product. It ships the full app code for the
+' player, but the full app UI must stay hidden.
+function Connect_OnlyBuild() as boolean
+    info = CreateObject("roAppInfo")
+    if info <> invalid then return LCase(Str_Of(info.GetValue("connect_product"))) = "connect"
+    raw = ReadAsciiFile("pkg:/manifest")
+    if type(raw) <> "roString" then return false
+    for each line in raw.Split(Chr(10))
+        clean = line.Trim()
+        if LCase(Left(clean, 16)) = "connect_product="
+            return LCase(Mid(clean, 17).Trim()) = "connect"
+        end if
+    end for
+    return false
 end function
 
 sub Gif_CardArt(show as boolean)

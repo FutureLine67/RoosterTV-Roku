@@ -4,8 +4,8 @@ This repository now builds two isolated Roku products from one checkout.
 
 | Product | File | Contents | Cold launch |
 | --- | --- | --- | --- |
-| Connect only | `dist/roostertv-roku-connect.zip` | Receiver scene, Connect protocol, pairing, approvals, local exact lookup, player, watch events. No full app code. | `ConnectScene` |
-| Connect + Full | `dist/roostertv-roku-connect-full.zip` | The same receiver plus the full Rooster TV app (`MainScene`, fallback `MainSceneBase`, views, sync, catalog). | `ConnectScene`; **Open full Rooster TV** swaps to the full Scene; Settings has **Return to Connect**. |
+| Connect only | `dist/roostertv-roku-connect.zip` | Receiver scene, Connect protocol, pairing, approvals, local exact lookup, watch events, plus all full app code, data and functions. The full app UI has no entry and is hidden while the product is still in build. Connect playback uses the full Nuvio player. | `ConnectScene` |
+| Connect + Full | `dist/roostertv-roku-connect-full.zip` | The same receiver plus the full Rooster TV app (`MainScene`, fallback `MainSceneBase`, views, sync, catalog). Connect playback uses the same full Nuvio player. | `ConnectScene`; **Open full Rooster TV** swaps to the full Scene; Settings has **Return to Connect**. |
 
 Store candidates keep the same separation:
 `dist/roostertv-roku-connect-store.zip` and `dist/roostertv-roku-connect-full-store.zip`.
@@ -23,11 +23,13 @@ python tools/test_connect_package.py      # packaging and receiver static checks
 python tools/package.py --check           # existing full-app packaging check
 ```
 
-The Connect-only allowlist is explicit in `tools/package_connect.py`. The build fails if the package has a missing static `pkg:/` dependency, a full-app file, the full scene name, the full-app button label, or a manifest key for the combined product. The combined manifest adds `connect_product=full`, `connect_full_scene=MainScene`, `connect_full_fallback=MainSceneBase` and `connect_full_label=Open full Rooster TV`.
+Both products carry the same files. `tools/package_connect.py` fails if the package misses a static `pkg:/` dependency, the receiver files, or the player files (`MainScene`, `MainSceneBase`, `PlayerScreen`, `Playback`). The Connect-only manifest has `connect_product=connect`, `connect_player_scene=MainScene` and `connect_player_fallback=MainSceneBase`; it omits `connect_full_scene`, `connect_full_fallback` and `connect_full_label`, so no **Open full Rooster TV** action exists. The combined manifest adds `connect_product=full`, `connect_full_scene=MainScene`, `connect_full_fallback=MainSceneBase` and `connect_full_label=Open full Rooster TV`.
 
 ## Receiver design
 
-- `source/main.brs` creates a small outer `ConnectScene` and owns the OS lifecycle: `externalInput`, `deepLink`, `memWarning`, `exitApp`, `roInput`, low-memory events and language globals. It does not create the full Scene on a Connect launch. When the combined product chooses the full app, the old screen is closed and a new screen is created from the manifest full scene name. A deep link or add-on URL never grants Connect access; it is handed to the full app only after a local choice.
+- `source/main.brs` creates a small outer `ConnectScene` and owns the OS lifecycle: `externalInput`, `deepLink`, `memWarning`, `exitApp`, `roInput`, low-memory events and language globals. It does not create the full Scene on a Connect launch. Connect playback opens the player scene (`connect_player_scene`, fallback `connect_player_fallback`) with a valid playback request only. A deep link or add-on URL never grants Connect access, and Connect-only builds ignore them. When the combined product chooses the full app, the old screen is closed and a new screen is created from the manifest full scene name. After Connect playback ends, the scene sets `returnToConnect` and `main.brs` reopens `ConnectScene`.
+- In Connect-only builds, `MainScene` hides the full app: it returns to Connect if a playback request is missing, swallows remote keys while it only hosts Connect playback, and shows a full-screen `connectCover` layer above the app UI for the whole hosted playback, so the full app never shows before return to Connect.
+- A hosted Connect session uses the full Nuvio player (`PlayerScreen`). Connect approval prompts and the Up Next card are drawn by the receiver in an overlay layer above the player; while `overlayActive` is true the player gives up focus and `MainScene` sends keys to the receiver (`OK` -> `select`, `options`/`info` -> `info`).
 - `components/connect/ConnectScene.xml/.brs` owns beacon launch completion and the receiver Group. `components/connect/ConnectReceiver.xml/.brs` is the receiver UI and state machine.
 - `components/Connect.brs` holds the v1 protocol client, installation proof in the private `connect` registry section, device-code sign-in, receiver token session, local exact lookup and task dispatch.
 - `components/connect/ConnectTask.xml/.brs` runs all HTTP in a SceneGraph Task. `inbox/wait` long-polls (20 s) on `pollTask`; acknowledgements, events, decisions, heartbeats, redemption and end calls use `sendTask`, so idle polling never blocks progress or pause/stop.
@@ -42,9 +44,9 @@ The Connect-only allowlist is explicit in `tools/package_connect.py`. The build 
 
 ## Known gaps before claiming full hardware acceptance
 
-- No BrightScript compiler or physical Roku was available in this environment. The package builds, allowlists, XML well-formedness and static checks pass, but no channel was installed or played on hardware.
+- No physical Roku was available in this environment. The package builds, allowlists, XML well-formedness, static checks and the BrightScript Simulator pass for the overlay flow (prompt choice, OK approval, Up Next card, Back dismiss, player controls, return cover) and cold launch of both products; no channel was played on real hardware. The simulator does not serve `pkg:/manifest` to `ReadAsciiFile`, so manifest keys read through `roAppInfo`; `Store.brs` manifest reads still report errors only in the simulator.
 - Roku has no built-in QR renderer in this code. Pairing shows the code and the server issues a QR handle; a visual QR image is not drawn yet.
 - `Play using TV` exact lookup reads a configured local mapping table only. It does not import a TV source setup or create mappings.
 - Connect-only account sign-in uses the device-code RPC flow and stores tokens in the channel registry. Local profile selection needs a configured `localProfiles` table; a locked profile without local PIN data is blocked and asks for sign-in/full-app profile completion.
-- No BrightScript runtime is available here, so Up Next, profile PIN entry and exact-mapping validation are covered by static source checks and packaging tests only.
-- Roku store certification, 4 MB store checks and hardware performance gates remain open. The combined ZIP is about 3.43 MiB and the Connect-only ZIP is about 435 KB at the time of writing.
+- Profile PIN entry and exact-mapping validation are covered by static source checks and packaging tests only.
+- Roku store certification, 4 MB store checks and hardware performance gates remain open. Both ZIPs are about 3.44 MiB (801 files) at the time of writing.

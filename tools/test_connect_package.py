@@ -22,23 +22,28 @@ def read(rel):
 
 
 class ConnectPackageTests(unittest.TestCase):
-    def test_allowlist_is_receiver_only_and_has_no_full_sources(self):
+    def test_connect_only_ships_full_player_and_receiver(self):
         files = package_connect.connect_only_files()
         self.assertIn("source/main.brs", files)
         self.assertIn("components/connect/ConnectReceiver.brs", files)
         self.assertIn("components/connect/ConnectScene.xml", files)
         self.assertIn("components/connect/ConnectTask.xml", files)
         self.assertIn("locale/en.json", files)
-        for forbidden in ("components/MainScene.brs", "components/MainScene.xml", "components/views/PlayerScreen.brs", "components/tasks/ServerTask.brs"):
-            self.assertNotIn(forbidden, files)
-        self.assertTrue(package_connect.check_connect_only(files, package_connect.manifest_with(read("manifest"), ["connect_product=connect"])))
+        # Connect-only includes the full app code and player for Connect playback.
+        for required in ("components/MainScene.brs", "components/MainScene.xml", "components/views/PlayerScreen.xml", "components/Playback.brs"):
+            self.assertIn(required, files)
+        manifest = package_connect.manifest_with(read("manifest"), package_connect.CONNECT_ONLY_MANIFEST)
+        self.assertTrue(package_connect.check_connect_only(files, manifest))
+        self.assertFalse(package_connect.check_connect_only([f for f in files if f != "components/Playback.brs"], manifest))
 
-    def test_connect_only_rejects_full_token_and_extra_file(self):
+    def test_connect_only_rejects_full_app_entry_keys(self):
         files = package_connect.connect_only_files()
-        manifest = package_connect.manifest_with(read("manifest"), ["connect_product=connect"])
-        self.assertFalse(package_connect.check_connect_only(files + ["components/MainScene.brs"], manifest))
         bad_manifest = package_connect.manifest_with(read("manifest"), ["connect_product=connect", "connect_full_scene=MainScene"])
         self.assertFalse(package_connect.check_connect_only(files, bad_manifest))
+        bad_label = package_connect.manifest_with(read("manifest"), package_connect.CONNECT_ONLY_MANIFEST + ["connect_full_label=Open full Rooster TV"])
+        self.assertFalse(package_connect.check_connect_only(files, bad_label))
+        no_player = package_connect.manifest_with(read("manifest"), ["connect_product=connect"])
+        self.assertFalse(package_connect.check_connect_only(files, no_player))
 
     def test_build_writes_two_distinct_products_and_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -53,15 +58,15 @@ class ConnectPackageTests(unittest.TestCase):
                 names = set(archive.namelist())
                 manifest = archive.read("manifest").decode("utf-8")
                 self.assertIn("connect_product=connect", manifest)
+                self.assertIn("connect_player_scene=MainScene", manifest)
                 self.assertNotIn("connect_full_scene", manifest)
+                self.assertNotIn("connect_full_label", manifest)
                 self.assertIn("components/connect/ConnectReceiver.brs", names)
                 self.assertIn("components/Connect.brs", names)
-                self.assertNotIn("components/MainScene.brs", names)
-                self.assertNotIn("components/MainScene.xml", names)
-                self.assertFalse(any(n.startswith("components/views/") for n in names))
-                text = "\n".join(archive.read(n).decode("utf-8", "replace") for n in names if n.endswith(".brs") or n.endswith(".xml"))
-                self.assertNotIn("MainScene", text)
-                self.assertNotIn("Open full Rooster TV", text)
+                self.assertIn("components/MainScene.brs", names)
+                self.assertIn("components/MainScene.xml", names)
+                self.assertIn("components/views/PlayerScreen.xml", names)
+                self.assertIn("components/Playback.brs", names)
                 self.assertLess(connect_zip.stat().st_size, 4 * 1024 * 1024)
             with zipfile.ZipFile(full_zip) as archive:
                 names = set(archive.namelist())
@@ -74,7 +79,7 @@ class ConnectPackageTests(unittest.TestCase):
                 self.assertIn("components/connect/ConnectReceiver.brs", names)
             self.assertEqual(hashlib.sha256(connect_zip.read_bytes()).hexdigest(), records["products"][0]["sha256"])
 
-    def test_store_products_are_separate_and_connect_only_keeps_no_full_code(self):
+    def test_store_products_are_separate_and_connect_only_hides_full_app(self):
         with tempfile.TemporaryDirectory() as tmp:
             run = subprocess.run([sys.executable, str(TOOLS / "package_connect.py"), "--out-dir", tmp], cwd=str(ROOT), capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -89,8 +94,10 @@ class ConnectPackageTests(unittest.TestCase):
                     self.assertNotIn("web/index.html", names)
                     self.assertIn("components/connect/ConnectReceiver.brs", names)
                     if product == "connect":
-                        self.assertNotIn("components/MainScene.brs", names)
-                        self.assertNotIn("MainScene", manifest)
+                        self.assertIn("components/MainScene.brs", names)
+                        self.assertIn("components/views/PlayerScreen.xml", names)
+                        self.assertNotIn("connect_full_scene", manifest)
+                        self.assertNotIn("connect_full_label", manifest)
                     else:
                         self.assertIn("components/MainScene.brs", names)
                         self.assertIn("connect_full_scene=MainScene", manifest)
@@ -125,6 +132,11 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertNotIn("MainScene", main)
         self.assertIn("returnToConnect", read("components/MainScene.xml"))
         self.assertIn("returnToConnect", read("components/MainSceneBase.xml"))
+        # Hosted Connect playback hides the full app UI behind the player.
+        self.assertIn('id="connectCover"', read("components/MainScene.xml"))
+        scene = read("components/MainScene.brs")
+        self.assertIn('m.top.findNode("connectCover")', scene)
+        self.assertIn("m.connectCover.visible = true", scene)
 
     def test_up_next_advance_and_local_confirmation_guards(self):
         receiver = read("components/connect/ConnectReceiver.brs")
@@ -154,6 +166,12 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn("AdvanceNext(false)", receiver)
         self.assertIn('if key = "select"\n            AdvanceNext(true)', receiver)
         self.assertIn("localConsent: localConfirm", receiver)
+        # The dismiss parameter must not shadow the SendEvent function.
+        self.assertIn("sub DismissNext(reportEvent as boolean)", receiver)
+        self.assertNotIn("sendEvent as boolean", receiver)
+        dismiss_block = receiver[receiver.index("sub DismissNext("):receiver.index("sub HandleAdvanceResult")]
+        self.assertIn("if reportEvent and wasOffered", dismiss_block)
+        self.assertIn("SendEvent(m.active.generation, \"nextDismissed\"", dismiss_block)
         self.assertIn("upNextPanel", read("components/connect/ConnectReceiver.xml"))
         # Local open failures must close the server session instead of leaving it opening.
         open_start = receiver.index("function CmdOpenItem")
@@ -161,9 +179,19 @@ class ConnectPackageTests(unittest.TestCase):
         open_block = receiver[open_start:open_end]
         self.assertGreaterEqual(open_block.count('FinishActive("error", "ended"'), 2)
         # Prompt local-input rules remain: safe initial choice and key release before Select.
-        self.assertIn("m.promptChoice = 0", receiver)
+        # The prompt choice index must be separate from the promptChoice Label node.
+        self.assertIn('m.promptChoice = m.top.findNode("promptChoice")', receiver)
+        self.assertIn("m.promptChoiceIndex = 0", receiver)
+        self.assertNotIn("m.promptChoice = 0", receiver)
+        self.assertIn("choices[m.promptChoiceIndex]", receiver)
+        # Resume after pause must use control="resume"; control="play" starts a new stream.
+        self.assertIn('m.video.control = "resume"', receiver)
+        self.assertIn("ResumePlayback()", receiver)
         self.assertIn("m.promptArmed = false", receiver)
         self.assertIn("Release the key, then press Select to answer.", receiver)
+        release_block = receiver[receiver.index("if m.prompts.Count() > 0\n        if press"):receiver.index('if m.view = "profile" and m.profilePinEntry')]
+        self.assertIn("m.promptArmed = true", release_block)
+        self.assertIn("Render()", release_block)
 
     def test_prompt_pin_and_autoplay_registry_fields(self):
         connect = read("components/Connect.brs")
@@ -203,10 +231,10 @@ class ConnectPackageTests(unittest.TestCase):
         local = connect[connect.index("function Connect_LocalExact"):connect.index("' ---- Local account/profile selection helpers")]
         self.assertIn("Connect_ValidExactTable(raw, Connect_NowMs())", local)
         self.assertNotIn("table = raw", local)
-        # Packaging allowlist remains independent of the full app.
+        # Connect-only keeps the receiver and the full player.
         files = package_connect.connect_only_files()
         self.assertIn("components/connect/ConnectReceiver.brs", files)
-        self.assertNotIn("components/MainScene.brs", files)
+        self.assertIn("components/MainScene.brs", files)
 
     def test_member_local_events_include_profile_index(self):
         connect = read("components/Connect.brs")
@@ -226,6 +254,34 @@ class ConnectPackageTests(unittest.TestCase):
         advance_end = receiver.index("sub RenderUpNext")
         self.assertIn("profileId: profileId", receiver[advance_start:advance_end])
 
+    def test_late_auth_failure_from_old_session_does_not_reopen(self):
+        connect = read("components/Connect.brs")
+        receiver = read("components/connect/ConnectReceiver.brs")
+        # A receiver request records the session it used; a 401 forgets the stored
+        # session only when that session is still the stored one.
+        call = connect[connect.index("function Connect_ReceiverCall"):connect.index("function Connect_TaskEnvelope")]
+        self.assertIn("r.sentSession = { receiverId: session.receiverId, generation: session.generation }", call)
+        self.assertIn("Str_Of(current.generation) = Str_Of(session.generation)", call)
+        self.assertIn("Str_Of(current.token) = Str_Of(session.token)", call)
+        self.assertEqual(call.count("Connect_ForgetSession()"), 1)
+        self.assertIn("function IsStaleSessionResult(result as object) as boolean", receiver)
+        poll = receiver[receiver.index("sub onPollResult"):receiver.index("sub SchedulePollRetry")]
+        self.assertEqual(poll.count("if IsStaleSessionResult(result) then return"), 2)
+        self.assertEqual(poll.count("StartOpen()"), 2)
+        heartbeat = receiver[receiver.index('if tag = "heartbeat"'):receiver.index('if tag = "end"')]
+        self.assertEqual(heartbeat.count("if IsStaleSessionResult(result) then return"), 1)
+        self.assertEqual(heartbeat.count("StartOpen()"), 1)
+        # Only one open runs at a time, so a failure that arrives before the new
+        # session is stored cannot queue a second open behind the first.
+        self.assertIn("function OpenInFlight() as boolean", receiver)
+        start_open = receiver[receiver.index("sub StartOpen()"):receiver.index("sub QueueSend")]
+        self.assertIn("if OpenInFlight() then return", start_open)
+        self.assertEqual(poll.count("if OpenInFlight() then return"), 2)
+        self.assertEqual(heartbeat.count("if OpenInFlight() then return"), 1)
+        # Sign-in opens with the account token even when guest mode was picked earlier.
+        signin = receiver[receiver.index('if tag = "signInPoll"'):receiver.index('if tag = "event"')]
+        self.assertIn("m.anonymousOnly = false", signin)
+
     def test_connect_files_have_balanced_routines_and_valid_xml(self):
         import re
         import xml.etree.ElementTree as ET
@@ -244,6 +300,89 @@ class ConnectPackageTests(unittest.TestCase):
     def test_existing_full_packager_check_still_passes(self):
         run = subprocess.run([sys.executable, str(TOOLS / "package.py"), "--check"], cwd=str(ROOT), capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+    def test_full_product_connect_playback_uses_full_player(self):
+        receiver = read("components/connect/ConnectReceiver.brs")
+        receiver_xml = read("components/connect/ConnectReceiver.xml")
+        scene = read("components/connect/ConnectScene.brs")
+        scene_xml = read("components/connect/ConnectScene.xml")
+        main = read("source/main.brs")
+        main_scene = read("components/MainScene.brs")
+        playback = read("components/Playback.brs")
+        # Both products hand Connect playback to the full Nuvio player.
+        self.assertIn('if Connect_PlayerSceneName() <> ""', receiver)
+        self.assertIn("return HandoffToFull(gen, url, contentType, startMs)", receiver)
+        connect = read("components/Connect.brs")
+        self.assertIn("function Connect_PlayerSceneName() as string", connect)
+        self.assertIn('connect_player_scene', connect)
+        self.assertIn("function Connect_PlayerFallbackName() as string", connect)
+        self.assertIn("function HandoffToFull", receiver)
+        self.assertIn("m.top.connectPlayback = pending", receiver)
+        self.assertIn("m.top.openFullRequested = true", receiver)
+        # The hosted receiver drives the PlayerScreen video node and keeps polling.
+        self.assertIn('m.global.hasField("connectHost")', receiver)
+        self.assertIn('m.global.hasField("connectHostVideo")', receiver)
+        self.assertIn("m.hosted = true", receiver)
+        # Node references live in a node field, never inside the assocarray.
+        self.assertIn("m.video = m.hostVideo", receiver)
+        self.assertIn('addField("connectHostVideo", "node", true)', main_scene)
+        self.assertIn("m.global.connectHostVideo = m.playerVideo", main_scene)
+        self.assertIn("sub Host_Begin()", receiver)
+        self.assertIn("function HostPlay", receiver)
+        self.assertIn('m.top.hostCommand = {', receiver)
+        self.assertIn("m.top.exitToConnect = true", receiver)
+        self.assertIn("sub onHostNotice()", receiver)
+        self.assertIn('blocked = { authorization: true, "proxy-authorization": true, cookie: true, "set-cookie": true }', receiver)
+        for field in ["connectPlayback", "hostCommand", "hostNotice", "exitToConnect", "overlayActive"]:
+            self.assertIn('id="%s"' % field, receiver_xml)
+        self.assertIn('id="fullConnectPlayback"', scene_xml)
+        self.assertIn("m.top.fullConnectPlayback = m.receiver.connectPlayback", scene)
+        # main.brs passes the authorized descriptor in memory and keeps the session open.
+        self.assertIn('addField("connectPlayback", "assocarray", true)', main)
+        self.assertIn("scene.fullConnectPlayback", main)
+        self.assertIn("Keep the receiver session open", main)
+        self.assertNotIn("MainScene", main)
+        # MainScene opens the existing Nuvio PlayerScreen for the descriptor.
+        self.assertIn("sub Connect_HostStart", main_scene)
+        self.assertIn('CreateObject("roSGNode", "ConnectReceiver")', main_scene)
+        self.assertIn("Connect_BeginPlayback(host)", main_scene)
+        self.assertIn("sub onConnectHostCommand", main_scene)
+        self.assertIn("sub onConnectExitToConnect", main_scene)
+        self.assertIn('m.global.addField("connectHost", "assocarray", true)', main_scene)
+        self.assertIn("sub Connect_BeginPlayback(host as object)", playback)
+        self.assertIn("showPlayer(0)", playback)
+        self.assertIn("launchAttempt()", playback)
+        self.assertIn('type: "playerClosed"', playback)
+        # Prompts and the Up Next card stay visible above the hosted player.
+        self.assertIn("sub RenderHosted()", receiver)
+        self.assertIn("RenderHosted()", receiver)
+        self.assertIn("m.top.overlayActive = true", receiver)
+        self.assertIn("m.top.overlayActive = false", receiver)
+        self.assertNotIn("if m.hosted then return", receiver)
+        self.assertNotIn("Host_NextAutoAllowed", receiver)
+        # The full scene drops player focus and forwards keys while the overlay is shown.
+        self.assertIn('recv.observeField("overlayActive", "onConnectOverlayChange")', main_scene)
+        self.assertIn("sub onConnectOverlayChange()", main_scene)
+        self.assertIn("m.player.setFocus(false)", main_scene)
+        self.assertIn("m.player.setFocus(true)", main_scene)
+        self.assertIn("sub onConnectOverlayKey(key as string, press as boolean)", main_scene)
+        self.assertIn("m.connectReceiver.keyInput = { key: mapped, press: press }", main_scene)
+        self.assertIn("m.connectReceiver.overlayActive", main_scene)
+        # Connect-only ships the full player but hides the full app UI and entry.
+        files = package_connect.connect_only_files()
+        self.assertIn("components/MainScene.brs", files)
+        self.assertIn("components/Playback.brs", files)
+        self.assertIn("components/views/PlayerScreen.brs", files)
+        self.assertIn('not m.hosted and not m.sending', receiver)
+        self.assertIn("function Connect_OnlyBuild() as boolean", main_scene)
+        self.assertIn('if Connect_OnlyBuild() and m.connectReq = invalid', main_scene)
+        self.assertIn("playerScene", main)
+        self.assertIn("connect_player_scene", main)
+        self.assertIn("allowSwitch = product = \"full\" or type(pendingPlayback) = \"roAssociativeArray\"", main)
+        # The hosted receiver leaves the player scene when the session ends.
+        end_block = receiver[receiver.index('if tag = "end"'):receiver.index('if tag = "profileSelected"')]
+        self.assertIn("m.top.exitToConnect = true", end_block)
+        self.assertEqual(receiver.count('if tag = "end"'), 1)
 
 
 if __name__ == "__main__":

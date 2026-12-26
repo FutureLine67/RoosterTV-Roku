@@ -32,6 +32,7 @@ sub onOpenFull()
     if m.receiver.openFullRequested = true
         m.top.fullDeepLink = m.pendingDeep
         m.top.fullExternalInput = m.pendingExternal
+        m.top.fullConnectPlayback = m.receiver.connectPlayback
         m.top.openFullRequested = true
     end if
 end sub
@@ -62,8 +63,11 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if m.receiver = invalid then return false
-    if key = "back" or key = "left" or key = "right" or key = "up" or key = "down" or key = "select" or key = "play" or key = "pause" or key = "stop" or key = "info" or key = "replay" or key = "fastforward" or key = "rewind"
-        m.receiver.keyInput = { key: key, press: press }
+    forward = key
+    if forward = "OK" then forward = "select"
+    if forward = "options" then forward = "info"
+    if forward = "back" or forward = "left" or forward = "right" or forward = "up" or forward = "down" or forward = "select" or forward = "play" or forward = "pause" or forward = "stop" or forward = "info" or forward = "replay" or forward = "fastforward" or forward = "rewind"
+        m.receiver.keyInput = { key: forward, press: press }
         return true
     end if
     return false

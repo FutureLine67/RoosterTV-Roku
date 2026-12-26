@@ -18,16 +18,41 @@ function Connect_Manifest() as object
     return out
 end function
 
+function Connect_ManifestValue(key as string) as string
+    ' roAppInfo reads the manifest on every Roku OS version and on the simulator.
+    info = CreateObject("roAppInfo")
+    if info <> invalid
+        value = Str_Of(info.GetValue(key)).Trim()
+        if value <> "" then return value
+    end if
+    return Str_Of(Connect_Manifest()[key]).Trim()
+end function
+
 function Connect_Product() as string
-    value = LCase(Str_Of(Connect_Manifest()["connect_product"]))
+    value = LCase(Connect_ManifestValue("connect_product"))
     if value = "full" then return "full"
     return "connect"
 end function
 
 function Connect_FullSceneName() as string
     if Connect_Product() <> "full" then return ""
-    name = Str_Of(Connect_Manifest()["connect_full_scene"]).Trim()
+    name = Connect_ManifestValue("connect_full_scene")
     if name = "" then return ""
+    return name
+end function
+
+' Scene that hosts the full Nuvio player for Connect playback. Both products
+' include the player, including the Connect-only product that hides the rest
+' of the full app UI.
+function Connect_PlayerSceneName() as string
+    name = Connect_ManifestValue("connect_player_scene")
+    if name = "" then name = Connect_ManifestValue("connect_full_scene")
+    return name
+end function
+
+function Connect_PlayerFallbackName() as string
+    name = Connect_ManifestValue("connect_player_fallback")
+    if name = "" then name = Connect_ManifestValue("connect_full_fallback")
     return name
 end function
 
@@ -82,7 +107,7 @@ function Connect_Uuid() as string
     uuid = ""
     if dev <> invalid then uuid = Str_Of(dev.GetRandomUUID())
     if uuid = ""
-        uuid = Str_Of(dev.GetChannelClientId()) + "-" + CreateObject("roDateTime").AsMilliseconds().ToStr() + "-" + Int(Rnd(999999)).ToStr()
+        uuid = Str_Of(dev.GetChannelClientId()) + "-" + CreateObject("roDateTime").AsMillisecondsLong().ToStr() + "-" + Int(Rnd(999999)).ToStr()
     end if
     return LCase(uuid)
 end function
@@ -139,7 +164,7 @@ end function
 function Connect_SaveSession(receiverId as string, generation as string, token as string, guestGate as boolean) as object
     session = {
         receiverId: receiverId, generation: generation, token: token,
-        guestGate: guestGate = true, savedAtMs: CreateObject("roDateTime").AsMilliseconds()
+        guestGate: guestGate = true, savedAtMs: CreateObject("roDateTime").AsMillisecondsLong()
     }
     Connect_RegWrite("session", session)
     return session
@@ -230,9 +255,13 @@ function Connect_AnonymousToken() as object
     if r.code <> 200
         r = Http_Request("POST", base + "/auth/v1/token?grant_type=anonymous", Connect_AuthHeaders(), {}, 15000)
     end if
-    if r.code <> 200 or type(r.json) <> "roAssociativeArray" then return { ok: false }
+    if r.code <> 200 or type(r.json) <> "roAssociativeArray"
+        return { ok: false }
+    end if
     access = Str_Of(r.json.access_token)
-    if access = "" then return { ok: false }
+    if access = "" then
+        return { ok: false }
+    end if
     return { ok: true, access: access }
 end function
 
@@ -253,7 +282,9 @@ function Connect_SignInStart() as object
         if type(r.json) = "roArray" and r.json.Count() > 0 then row = r.json[0]
         if type(r.json) = "roAssociativeArray" then row = r.json
     end if
-    if type(row) <> "roAssociativeArray" then return { ok: false, error: "The server does not support TV sign-in (" + ToInt(r.code, 0).ToStr() + ")." }
+    if type(row) <> "roAssociativeArray"
+        return { ok: false, error: "The server does not support TV sign-in (" + ToInt(r.code, 0).ToStr() + ")." }
+    end if
     code = Str_Of(row.device_code)
     if code = "" then code = Str_Of(row.code)
     userCode = Str_Of(row.user_code)
@@ -280,6 +311,13 @@ function Connect_SignInPoll(code as string, nonce as string, anon as string) as 
             if access <> ""
                 email = ""
                 if type(x.json.user) = "roAssociativeArray" then email = Str_Of(x.json.user.email)
+                if email = "" and type(x.json.session) = "roAssociativeArray" and type(x.json.session.user) = "roAssociativeArray" then email = Str_Of(x.json.session.user.email)
+                if email = ""
+                    uh = Connect_AuthHeaders()
+                    uh.Authorization = "Bearer " + access
+                    u = Http_Request("GET", base + "/auth/v1/user", uh, invalid, 10000)
+                    if u.code = 200 and type(u.json) = "roAssociativeArray" then email = Str_Of(u.json.email)
+                end if
                 Connect_SaveAccount(access, refresh, email)
                 return { ok: true, status: "approved", email: email }
             end if
@@ -349,19 +387,39 @@ function Connect_ReceiverCall(mode as string, extra as object, timeoutMs as inte
     fields = { receiverId: session.receiverId, generation: session.generation }
     if type(extra) = "roAssociativeArray" then fields.Append(extra)
     r = Connect_Mutate(mode, session.token, fields, timeoutMs)
+    ' Record the receiver session this request used. A late 401 from an older
+    ' session (for example a poll sent before sign-in) must not end the current one.
+    if type(r) = "roAssociativeArray" then r.sentSession = { receiverId: session.receiverId, generation: session.generation }
     if r.status = 401
-        Connect_ForgetSession()
+        current = Connect_Session()
+        if current <> invalid and Str_Of(current.generation) = Str_Of(session.generation) and Str_Of(current.token) = Str_Of(session.token)
+            Connect_ForgetSession()
+        end if
         r.error = { code: "AUTH_REQUIRED", message: "The TV connection expired. Reconnecting.", retryable: true, retryAfterMs: 1000 }
     end if
     return r
+end function
+
+function Connect_TaskEnvelope(r as dynamic, fallbackMessage as string) as object
+    if type(r) <> "roAssociativeArray"
+        return { ok: false, status: 0, transport: true, result: invalid, error: { code: "UNAVAILABLE", message: fallbackMessage, retryable: true, retryAfterMs: 2000 } }
+    end if
+    if r.DoesExist("result") or r.DoesExist("transport") then return r
+    if r.ok = true
+        return { ok: true, status: 0, transport: true, result: r, error: { code: "", message: "", retryable: false, retryAfterMs: 0 } }
+    end if
+    message = ""
+    if IsStr(r.error) then message = r.error
+    if message = "" then message = fallbackMessage
+    return { ok: false, status: 0, transport: true, result: invalid, error: { code: "UNAVAILABLE", message: message, retryable: true, retryAfterMs: 2000 } }
 end function
 
 function Connect_DispatchTask(mode as string, params as object) as object
     if type(params) <> "roAssociativeArray" then params = {}
     timeoutMs = ToInt(params.timeoutMs, 15000)
     if mode = "open" then return Connect_Open(params.foreground <> false, params.anonymous = true)
-    if mode = "signInStart" then return Connect_SignInStart()
-    if mode = "signInPoll" then return Connect_SignInPoll(Str_Of(params.code), Str_Of(params.nonce), Str_Of(params.anon))
+    if mode = "signInStart" then return Connect_TaskEnvelope(Connect_SignInStart(), "The server did not start a TV sign-in.")
+    if mode = "signInPoll" then return Connect_TaskEnvelope(Connect_SignInPoll(Str_Of(params.code), Str_Of(params.nonce), Str_Of(params.anon)), "The TV sign-in failed.")
     if mode = "heartbeat" then
         return Connect_ReceiverCall("receivers/heartbeat", { foreground: params.foreground <> false }, 10000)
     end if
@@ -404,19 +462,19 @@ function Connect_DispatchTask(mode as string, params as object) as object
             event: Str_Of(params.event), observedAtMs: Connect_Num(params.observedAtMs, 0),
             positionMs: Connect_Num(params.positionMs, 0)
         }
-        if params.DoesExist("durationMs") and params.durationMs <> invalid then fields.durationMs = Connect_Num(params.durationMs, 0)
-        if params.DoesExist("seekable") then fields.seekable = params.seekable = true
-        if params.DoesExist("appliedCommandId") and Str_Of(params.appliedCommandId) <> "" then fields.appliedCommandId = Str_Of(params.appliedCommandId)
-        if params.DoesExist("trackRevision") then fields.trackRevision = ToInt(params.trackRevision, 0)
-        if params.DoesExist("audioTrackId") and params.audioTrackId <> invalid then fields.audioTrackId = Str_Of(params.audioTrackId)
-        if params.DoesExist("subtitleTrackId") and params.subtitleTrackId <> invalid then fields.subtitleTrackId = Str_Of(params.subtitleTrackId)
+        if params.DoesExist("durationMs") and params.durationMs <> invalid then fields["durationMs"] = Connect_Num(params.durationMs, 0)
+        if params.DoesExist("seekable") then fields["seekable"] = (params.seekable = true)
+        if params.DoesExist("appliedCommandId") and Str_Of(params.appliedCommandId) <> "" then fields["appliedCommandId"] = Str_Of(params.appliedCommandId)
+        if params.DoesExist("trackRevision") then fields["trackRevision"] = ToInt(params.trackRevision, 0)
+        if params.DoesExist("audioTrackId") and params.audioTrackId <> invalid then fields["audioTrackId"] = Str_Of(params.audioTrackId)
+        if params.DoesExist("subtitleTrackId") and params.subtitleTrackId <> invalid then fields["subtitleTrackId"] = Str_Of(params.subtitleTrackId)
         return Connect_ReceiverCall("events", fields, timeoutMs)
     end if
     if mode = "end" then
         fields = { reason: Str_Of(params.reason) }
-        if Str_Of(params.sessionId) <> "" then fields.sessionId = Str_Of(params.sessionId)
-        if Str_Of(params.itemId) <> "" then fields.itemId = Str_Of(params.itemId)
-        if type(params.final) = "roAssociativeArray" then fields.final = params.final
+        if Str_Of(params.sessionId) <> "" then fields["sessionId"] = Str_Of(params.sessionId)
+        if Str_Of(params.itemId) <> "" then fields["itemId"] = Str_Of(params.itemId)
+        if type(params.final) = "roAssociativeArray" then fields["final"] = params.final
         return Connect_ReceiverCall("sessions/end", fields, timeoutMs)
     end if
     if mode = "advance" then
@@ -731,12 +789,12 @@ function Connect_FormatCode(code as string) as string
 end function
 
 function Connect_Seconds(ms as dynamic) as double
-    return Connect_Num(ms, 0) / 1000.0
+    return Connect_Num(ms, 0) / 1000.0#
 end function
 
 function Connect_Millis(seconds as dynamic) as double
     if seconds = invalid then return 0
-    return seconds * 1000.0 + 0.5
+    return seconds * 1000.0# + 0.5
 end function
 
 function Connect_Num(v as dynamic, fallback as double) as double
@@ -746,16 +804,18 @@ function Connect_Num(v as dynamic, fallback as double) as double
         return Val(v.Trim())
     end if
     if GetInterface(v, "ifDouble") <> invalid then return v
-    if GetInterface(v, "ifFloat") <> invalid then return v
+    if GetInterface(v, "ifFloat") <> invalid then return v * 1.0#
     if IsBool(v) then return fallback
-    if GetInterface(v, "ifInt") <> invalid then return v * 1.0
-    if GetInterface(v, "ifLongInt") <> invalid then return v * 1.0
+    if GetInterface(v, "ifInt") <> invalid then return v * 1.0#
+    if GetInterface(v, "ifLongInt") <> invalid then return v * 1.0#
     return fallback
 end function
 
 function Connect_NowMs() as double
+    ' 1000.0# is a Double literal. A plain 1000.0 is a 32-bit Float and loses
+    ' precision at epoch milliseconds (about 131 s steps at current dates).
     sec = CreateObject("roDateTime").AsSeconds()
-    return sec * 1000.0
+    return sec * 1000.0#
 end function
 
 function Connect_Message(result as object) as string

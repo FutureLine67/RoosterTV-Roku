@@ -8,19 +8,27 @@ sub Main(args as dynamic)
     end if
 
     manifest = Main_Manifest()
-    product = LCase(Str_Of(manifest["connect_product"]))
+    product = LCase(Main_Meta(manifest, "connect_product"))
     fullScene = ""
     fullFallback = ""
     if product = "full"
-        fullScene = Str_Of(manifest["connect_full_scene"])
-        fullFallback = Str_Of(manifest["connect_full_fallback"])
+        fullScene = Main_Meta(manifest, "connect_full_scene")
+        fullFallback = Main_Meta(manifest, "connect_full_fallback")
     end if
     if fullScene = "" then fullFallback = ""
+    ' Player scene used for Connect playback. Both products include the full
+    ' player; Connect-only hides the rest of the full app UI.
+    playerScene = Main_Meta(manifest, "connect_player_scene")
+    playerFallback = Main_Meta(manifest, "connect_player_fallback")
+    if playerScene = "" then playerScene = fullScene
+    if playerFallback = "" then playerFallback = fullFallback
+    if playerScene = "" then playerFallback = ""
 
     pendingArgs = args
     mode = "connect"
     pendingDeep = invalid
     pendingExternal = invalid
+    pendingPlayback = invalid
 
     input = CreateObject("roInput")
     input.SetMessagePort(port)
@@ -37,11 +45,15 @@ sub Main(args as dynamic)
         screen = CreateObject("roSGScreen")
         screen.SetMessagePort(port)
         screen.getGlobalNode().addFields({ uiLang: lang, i18n: table })
+        if mode = "full" and type(pendingPlayback) = "roAssociativeArray"
+            screen.getGlobalNode().addField("connectPlayback", "assocarray", true)
+            screen.getGlobalNode().connectPlayback = pendingPlayback
+        end if
         sceneName = "ConnectScene"
-        if mode = "full" and fullScene <> "" then sceneName = fullScene
+        if mode = "full" and playerScene <> "" then sceneName = playerScene
         scene = screen.CreateScene(sceneName)
-        if scene = invalid and mode = "full" and fullFallback <> ""
-            sceneName = fullFallback
+        if scene = invalid and mode = "full" and playerFallback <> ""
+            sceneName = playerFallback
             scene = screen.CreateScene(sceneName)
         end if
         if scene = invalid
@@ -55,15 +67,19 @@ sub Main(args as dynamic)
         screen.Show()
 
         if mode = "full"
-            if type(pendingArgs) = "roAssociativeArray" and pendingArgs.addon_url <> invalid
-                scene.externalInput = pendingArgs
-            else if type(pendingExternal) = "roAssociativeArray"
-                scene.externalInput = pendingExternal
-            end if
-            if type(pendingArgs) = "roAssociativeArray" and pendingArgs.contentId <> invalid
-                scene.deepLink = { contentId: pendingArgs.contentId, mediaType: pendingArgs.mediaType }
-            else if type(pendingDeep) = "roAssociativeArray"
-                scene.deepLink = pendingDeep
+            ' Connect-only builds only open the player scene for Connect playback,
+            ' never for external links or deep links.
+            if product = "full"
+                if type(pendingArgs) = "roAssociativeArray" and pendingArgs.addon_url <> invalid
+                    scene.externalInput = pendingArgs
+                else if type(pendingExternal) = "roAssociativeArray"
+                    scene.externalInput = pendingExternal
+                end if
+                if type(pendingArgs) = "roAssociativeArray" and pendingArgs.contentId <> invalid
+                    scene.deepLink = { contentId: pendingArgs.contentId, mediaType: pendingArgs.mediaType }
+                else if type(pendingDeep) = "roAssociativeArray"
+                    scene.deepLink = pendingDeep
+                end if
             end if
         else
             if type(pendingArgs) = "roAssociativeArray" and pendingArgs.contentId <> invalid
@@ -80,6 +96,7 @@ sub Main(args as dynamic)
         pendingArgs = invalid
         pendingDeep = invalid
         pendingExternal = invalid
+        pendingPlayback = invalid
 
         leaving = false
         while not leaving
@@ -99,11 +116,31 @@ sub Main(args as dynamic)
                 else if field = "openFullRequested" and mode = "connect" and msg.getData() = true
                     pendingDeep = scene.fullDeepLink
                     pendingExternal = scene.fullExternalInput
-                    scene.shutdown = true
-                    mode = "full"
-                    leaving = true
-                    screen.Close()
+                    pendingPlayback = invalid
+                    if scene.hasField("fullConnectPlayback")
+                        candidate = scene.fullConnectPlayback
+                        if type(candidate) = "roAssociativeArray" and Str_Of(candidate.url) <> ""
+                            pendingPlayback = candidate
+                        end if
+                    end if
+                    allowSwitch = product = "full" or type(pendingPlayback) = "roAssociativeArray"
+                    if allowSwitch
+                        if type(pendingPlayback) = "roAssociativeArray"
+                            ' Keep the receiver session open: the full player continues it.
+                        else
+                            pendingPlayback = invalid
+                            scene.shutdown = true
+                        end if
+                        mode = "full"
+                        leaving = true
+                        screen.Close()
+                    else
+                        ' Connect-only builds never switch to the full app without playback.
+                        pendingDeep = invalid
+                        pendingExternal = invalid
+                    end if
                 else if field = "returnToConnect" and mode = "full" and msg.getData() = true
+                    pendingPlayback = invalid
                     mode = "connect"
                     leaving = true
                     screen.Close()
@@ -122,6 +159,14 @@ sub Main(args as dynamic)
         end while
     end while
 end sub
+
+function Main_Meta(manifest as object, key as string) as string
+    value = Str_Of(manifest[key]).Trim()
+    if value <> "" then return value
+    info = CreateObject("roAppInfo")
+    if info <> invalid then return Str_Of(info.GetValue(key)).Trim()
+    return ""
+end function
 
 function Main_Manifest() as object
     out = {}

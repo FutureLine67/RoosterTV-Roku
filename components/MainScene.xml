@@ -191,6 +191,7 @@
         <ProfilePin id="pinPad" visible="false" />
         <AuthScreen id="auth" visible="false" />
         <TrackAuth id="trackAuth" visible="false" />
+        <Rectangle id="connectCover" visible="false" width="1920" height="1080" color="0x000000FF" />
         <PlayerScreen id="player" visible="false" />
         <TrailerPlayer id="trailerPlayer" visible="false" />
         <PartyJoin id="partyJoin" visible="false" />

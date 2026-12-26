@@ -5,7 +5,28 @@
 ' prompt. The player opens only the item authorized by the Connect contract.
 
 sub init()
-    m.video = m.top.findNode("video")
+    m.hosted = false
+    m.host = invalid
+    m.handoff = invalid
+    m.pendingHeaders = invalid
+    if m.global <> invalid and m.global.hasField("connectHost") and m.global.hasField("connectHostVideo")
+        hostInfo = m.global.connectHost
+        hostVideo = m.global.connectHostVideo
+        if type(hostInfo) = "roAssociativeArray" and hostVideo <> invalid
+            m.hosted = true
+            m.host = hostInfo
+            m.hostVideo = hostVideo
+        end if
+    end if
+    if m.hosted
+        ' The full product hosts playback in its own player screen.
+        m.video = m.hostVideo
+    else
+        m.video = m.top.findNode("video")
+    end if
+    m.opening = m.top.findNode("opening")
+    m.openingTimer = m.top.findNode("openingTimer")
+    m.openingActive = false
     m.uiLayer = m.top.findNode("uiLayer")
     m.bg = m.top.findNode("bg")
     m.brand = m.top.findNode("brand")
@@ -22,11 +43,16 @@ sub init()
     m.pollTask = m.top.findNode("pollTask")
     m.sendTask = m.top.findNode("sendTask")
     m.tickTimer = m.top.findNode("tickTimer")
+    m.sendPumpTimer = m.top.findNode("sendPumpTimer")
+    if m.sendPumpTimer <> invalid then m.sendPumpTimer.observeField("fire", "onSendPump")
     m.pollTask.observeField("result", "onPollResult")
     m.sendTask.observeField("result", "onSendResult")
     m.tickTimer.observeField("fire", "onTick")
+    m.tickTimer.control = "start"
     m.video.observeField("state", "onVideoState")
     m.video.observeField("position", "onVideoPosition")
+    if m.opening <> invalid then m.opening.observeField("state", "onOpeningState")
+    if m.openingTimer <> invalid then m.openingTimer.observeField("fire", "stopOpening")
 
     m.view = "boot"
     m.focusIndex = 0
@@ -49,7 +75,7 @@ sub init()
     m.sendCurrent = invalid
     m.prompts = []
     m.answeredPrompts = {}
-    m.promptChoice = 0
+    m.promptChoiceIndex = 0
     m.promptArmed = false
     m.promptBusy = false
     m.promptPin = "0000"
@@ -76,8 +102,107 @@ sub init()
     m.profilePin = ""
     m.profilePinIndex = 0
     m.pendingProfile = invalid
+    if m.hosted
+        Host_Begin()
+        return
+    end if
+    StartOpening()
     Render()
     StartOpen()
+end sub
+
+' ---- Hosted full-player session ------------------------------------------
+
+sub Host_Begin()
+    m.uiLayer.visible = false
+    m.top.overlayActive = false
+    if m.opening <> invalid then m.opening.visible = false
+    SeedHostedActive()
+    m.session = Connect_Session()
+    m.view = "player"
+    m.pollRetryMs = 1000
+    m.nextPollAt = 0
+    m.nextHeartbeatAt = NowMs() + 15000
+    if m.session = invalid
+        StartOpen()
+        return
+    end if
+    if m.active <> invalid
+        SendEvent(m.active.generation, "ready", "opening", Connect_Num(m.active.pendingStartMs, 0), false)
+    end if
+    StartPoll()
+end sub
+
+sub SeedHostedActive()
+    if m.host = invalid then return
+    seed = m.host.active
+    if type(seed) <> "roAssociativeArray" then return
+    m.active = seed
+    m.loadGeneration = ToInt(seed.generation, 1)
+    if m.loadGeneration < 1 then m.loadGeneration = 1
+    m.active.watchConfirmed = false
+    m.active.eventSeq = 0
+    m.active.state = "opening"
+    m.active.startedAtMs = NowMs()
+    m.active.pendingSeekMs = -1
+    m.active.startSeekApplied = true
+    m.active.refreshRetried = false
+    m.active.refreshUrl = ""
+    m.active.nextOffered = false
+    m.active.nextDismissed = false
+    m.active.nextEnded = false
+    m.active.waitingAdvance = false
+    m.cursor = ToInt(m.host.cursor, 0)
+    m.pendingHeaders = m.host.headers
+end sub
+
+sub onHostNotice()
+    if not m.hosted then return
+    notice = m.top.hostNotice
+    if type(notice) <> "roAssociativeArray" then return
+    if Str_Of(notice.type) = "playerError"
+        if m.active = invalid then return
+        FailMedia(m.active.generation, "Playback stopped with a stream error.")
+        return
+    end if
+    if Str_Of(notice.type) = "playerClosed"
+        if m.active = invalid then return
+        st = LCase(Str_Of(notice.state))
+        if st = "finished"
+            FinishActive("ended", "ended", m.active.positionMs)
+        else
+            FinishActive("stopped", "ended", m.active.positionMs)
+        end if
+    end if
+end sub
+
+' ---- Opening animation ---------------------------------------------------
+
+sub StartOpening()
+    if m.opening = invalid then return
+    m.openingActive = true
+    m.opening.visible = true
+    item = CreateObject("roSGNode", "ContentNode")
+    item.url = "pkg:/assets/rooster-tv-opening.mp4"
+    item.streamFormat = "mp4"
+    m.opening.content = item
+    if m.openingTimer <> invalid then m.openingTimer.control = "start"
+    m.opening.control = "play"
+end sub
+
+sub onOpeningState()
+    if m.opening = invalid or not m.openingActive then return
+    st = LCase(Str_Of(m.opening.state))
+    if st = "finished" or st = "error" then stopOpening()
+end sub
+
+sub stopOpening()
+    if m.opening = invalid or not m.openingActive then return
+    m.openingActive = false
+    if m.openingTimer <> invalid then m.openingTimer.control = "stop"
+    m.opening.control = "stop"
+    m.opening.visible = false
+    m.opening.content = invalid
 end sub
 
 ' ---- App lifecycle fields ------------------------------------------------
@@ -114,6 +239,10 @@ end sub
 ' ---- Network task plumbing -----------------------------------------------
 
 sub StartOpen()
+    ' One open at a time. A second open queued while the first is in flight
+    ' replaces the session before its first poll, and the failure from the old
+    ' session queues yet another open: the TV then reopens in a loop.
+    if OpenInFlight() then return
     m.view = "boot"
     m.statusLine = "Starting..."
     m.bodyText = "Wait while the TV opens its Connect receiver."
@@ -123,6 +252,10 @@ end sub
 
 sub QueueSend(mode as string, params as object, tag as string)
     m.sendQueue.Push({ mode: mode, params: params, tag: tag })
+    if m.sendPumpTimer <> invalid then m.sendPumpTimer.control = "start"
+end sub
+
+sub onSendPump()
     PumpSend()
 end sub
 
@@ -143,12 +276,14 @@ sub onSendResult()
     result = m.sendTask.result
     m.sending = false
     m.sendCurrent = invalid
-    if type(job) = "roAssociativeArray" then HandleSendResult(Str_Of(job.tag), result, job.params)
-    PumpSend()
+    if type(job) = "roAssociativeArray"
+        HandleSendResult(Str_Of(job.tag), result, job.params)
+    end if
+    if m.sendQueue.Count() > 0 and m.sendPumpTimer <> invalid then m.sendPumpTimer.control = "start"
 end sub
 
 sub StartPoll()
-    if m.shuttingDown or m.polling or m.session = invalid then return
+    if m.shuttingDown or m.polling or m.session = invalid or m.view = "boot" then return
     if NowMs() < m.nextPollAt then return
     m.polling = true
     m.pollTask.mode = "inboxWait"
@@ -168,18 +303,24 @@ sub onPollResult()
         m.pollRetryMs = 1000
         m.nextPollAt = 0
         HandleInbox(result.result)
-        if not m.shuttingDown then StartPoll()
+        ' Do not restart the same Task from inside its result callback. onTick starts the next poll.
+        m.nextPollAt = NowMs()
         return
     end if
     err = result.error
     code = ""
     if type(err) = "roAssociativeArray" then code = Str_Of(err.code)
     if code = "AUTH_REQUIRED"
+        if IsStaleSessionResult(result) then return
+        if OpenInFlight() then return
+        Connect_ForgetSession()
         m.session = invalid
         StartOpen()
         return
     end if
     if code = "STALE_STATE"
+        if IsStaleSessionResult(result) then return
+        if OpenInFlight() then return
         Connect_ForgetSession()
         m.session = invalid
         StartOpen()
@@ -187,6 +328,29 @@ sub onPollResult()
     end if
     SchedulePollRetry()
 end sub
+
+function IsStaleSessionResult(result as object) as boolean
+    ' True when a failed request used an older receiver session than the one now stored.
+    ' After sign-in, in-flight requests from the guest session return 401 with the old
+    ' token. The new session stays valid, so these results must not open the TV again.
+    if type(result) <> "roAssociativeArray" then return false
+    sent = result.sentSession
+    if type(sent) <> "roAssociativeArray" then return false
+    current = Connect_Session()
+    if current = invalid then return false
+    if Str_Of(sent.receiverId) <> Str_Of(current.receiverId) then return true
+    if Str_Of(sent.generation) <> Str_Of(current.generation) then return true
+    return false
+end function
+
+function OpenInFlight() as boolean
+    ' True while an open request is running or waiting in the send queue.
+    if m.sending and type(m.sendCurrent) = "roAssociativeArray" and Str_Of(m.sendCurrent.tag) = "open" then return true
+    for each job in m.sendQueue
+        if type(job) = "roAssociativeArray" and Str_Of(job.tag) = "open" then return true
+    end for
+    return false
+end function
 
 sub SchedulePollRetry()
     if m.shuttingDown then return
@@ -199,6 +363,14 @@ end sub
 
 sub onTick()
     if m.shuttingDown then return
+    if m.handoff <> invalid and not m.hosted and not m.sending and m.sendQueue.Count() = 0
+        m.handoff.cursor = m.cursor
+        pending = m.handoff
+        m.handoff = invalid
+        m.top.connectPlayback = pending
+        m.top.openFullRequested = true
+        return
+    end if
     now = NowMs()
     if m.view = "pairing" and m.pairExpiresAt > 0
         if now >= m.pairExpiresAt
@@ -275,11 +447,9 @@ function HandleCommand(cmd as object) as object
     if action = "setPlaying"
         playing = args.playing = true
         if playing
-            m.video.control = "play"
-            m.active.state = "playing"
+            ResumePlayback()
         else
             m.video.control = "pause"
-            m.active.state = "paused"
         end if
         return { status: "applied", result: { playing: playing } }
     end if
@@ -418,6 +588,8 @@ function CmdOpenItem(cmd as object, args as object) as object
         pid = Connect_LocalProfileEventId()
         if pid <> invalid then m.active.profileId = pid
     end if
+    m.handoff = invalid
+    m.pendingHeaders = invalid
     preview = args.preview
     if type(preview) = "roAssociativeArray" and IsStr(preview.title) then m.active.title = Left(preview.title.Trim(), 120)
     if m.active.title = "" then m.active.title = "Rooster TV"
@@ -476,6 +648,14 @@ function OpenMedia(gen as integer, url as string, contentType as string, startMs
     if LCase(Left(url, 8)) <> "https://"
         return FailMedia(gen, "This stream link is not safe for the TV.")
     end if
+    if m.hosted
+        return HostPlay(gen, url, contentType, startMs)
+    end if
+    ' Both products play Connect items in the full Nuvio player. Connect-only
+    ' has the player scene but no full-app entry.
+    if Connect_PlayerSceneName() <> ""
+        return HandoffToFull(gen, url, contentType, startMs)
+    end if
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     content.title = m.active.title
@@ -491,6 +671,69 @@ function OpenMedia(gen as integer, url as string, contentType as string, startMs
     m.video.control = "play"
     SendEvent(gen, "ready", "opening", Connect_Num(startMs, 0), false)
     return { status: "applied", result: { sessionId: m.active.sessionId, itemId: m.active.itemId } }
+end function
+
+function HandoffToFull(gen as integer, url as string, contentType as string, startMs as double) as object
+    ' The combined product continues this Connect session in its Nuvio player.
+    if m.active = invalid or m.active.generation <> gen
+        return { status: "failed", error: { code: "STALE_STATE", message: "The item was replaced." } }
+    end if
+    m.active.streamKind = contentType
+    m.active.pendingStartMs = startMs
+    m.active.state = "opening"
+    m.active.startedAtMs = NowMs()
+    m.active.startSeekApplied = true
+    m.active.watchConfirmed = false
+    m.active.positionMs = startMs
+    m.handoff = {
+        url: url, headers: HostHeaders(m.pendingHeaders), kind: contentType,
+        title: m.active.title, startMs: startMs, active: m.active, cursor: m.cursor
+    }
+    m.video.visible = false
+    m.uiLayer.visible = false
+    Render()
+    return { status: "applied", result: { sessionId: m.active.sessionId, itemId: m.active.itemId } }
+end function
+
+function HostPlay(gen as integer, url as string, contentType as string, startMs as double) as object
+    if m.active = invalid or m.active.generation <> gen
+        return { status: "failed", error: { code: "STALE_STATE", message: "The item was replaced." } }
+    end if
+    m.active.streamKind = contentType
+    m.active.startedAtMs = NowMs()
+    m.active.state = "opening"
+    m.active.pendingStartMs = startMs
+    m.active.positionMs = startMs
+    m.active.startSeekApplied = true
+    m.active.watchConfirmed = false
+    m.active.refreshRetried = false
+    m.active.refreshUrl = ""
+    m.active.durationMs = 0
+    m.active.pendingSeekMs = -1
+    m.top.hostCommand = {
+        type: "play", url: url, headers: HostHeaders(m.pendingHeaders), kind: contentType,
+        title: m.active.title, startMs: startMs,
+        videoId: "connect:" + m.active.sessionId + ":" + m.active.itemId
+    }
+    SendEvent(gen, "ready", "opening", Connect_Num(startMs, 0), false)
+    return { status: "applied", result: { sessionId: m.active.sessionId, itemId: m.active.itemId } }
+end function
+
+function HostHeaders(raw as dynamic) as object
+    out = []
+    if type(raw) <> "roAssociativeArray" then return out
+    blocked = { authorization: true, "proxy-authorization": true, cookie: true, "set-cookie": true }
+    for each name in raw.Keys()
+        key = LCase(Str_Of(name).Trim())
+        value = Str_Of(raw[name]).Trim()
+        if key <> "" and value <> "" and Len(key) <= 80 and Len(value) <= 2048 and not blocked.DoesExist(key)
+            if Instr(1, key, Chr(10)) = 0 and Instr(1, key, Chr(13)) = 0 and Instr(1, value, Chr(10)) = 0 and Instr(1, value, Chr(13)) = 0
+                out.Push(Str_Of(name).Trim() + ": " + value)
+                if out.Count() >= 16 then exit for
+            end if
+        end if
+    end for
+    return out
 end function
 
 function StreamFormat(contentType as string) as string
@@ -569,6 +812,8 @@ sub onVideoState()
         m.active.positionMs = positionMs
         m.active.state = "ended"
         SendEvent(gen, "ended", "ended", positionMs, false)
+        ' Hosted playback (combined product) uses the same Up Next card as
+        ' Connect-only: a guest or host-source item waits for OK on this TV.
         if m.active.nextRef <> "" and type(m.active.nextContent) = "roAssociativeArray" and not m.active.nextDismissed
             m.active.nextEnded = true
             if not m.active.nextOffered then OfferNext()
@@ -591,7 +836,16 @@ sub RetryWithRefreshedUrl(gen as integer)
     if m.active = invalid or m.active.generation <> gen then return
     url = m.refreshUrl
     m.refreshUrl = ""
-    pos = m.active.positionMs
+    positionMs = m.active.positionMs
+    if m.hosted
+        m.active.state = "opening"
+        m.top.hostCommand = {
+            type: "play", url: url, headers: HostHeaders(m.pendingHeaders), kind: m.active.streamKind,
+            title: m.active.title, startMs: positionMs,
+            videoId: "connect:" + m.active.sessionId + ":" + m.active.itemId
+        }
+        return
+    end if
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     content.title = m.active.title
@@ -599,7 +853,7 @@ sub RetryWithRefreshedUrl(gen as integer)
     m.video.content = content
     m.video.visible = true
     m.video.control = "play"
-    if pos > 0 then m.video.seek = Connect_Seconds(pos)
+    if positionMs > 0 then m.video.seek = Connect_Seconds(positionMs)
     m.active.state = "opening"
 end sub
 
@@ -609,6 +863,13 @@ sub onVideoPosition()
     if posMs < 0 then return
     m.active.positionMs = posMs
     if m.video.state = "playing" and m.active.watchConfirmed
+        if m.active.state <> "playing"
+            ' Some players resume playback without a state change event.
+            m.active.state = "playing"
+            m.lastRoutineAt = NowMs()
+            SendEvent(m.active.generation, "playing", "playing", posMs, false)
+            return
+        end if
         if m.active.pendingSeekMs >= 0
             target = m.active.pendingSeekMs
             m.active.pendingSeekMs = -1
@@ -623,15 +884,27 @@ sub onVideoPosition()
     end if
 end sub
 
+' Roku needs control="resume" to continue after a pause. "play" starts a new stream.
+sub ResumePlayback()
+    st = LCase(Str_Of(m.video.state))
+    if st = "paused" then
+        m.video.control = "resume"
+    else if st <> "playing" and st <> "buffering" and st <> "loading" and st <> "starting"
+        m.video.control = "play"
+    end if
+end sub
+
 sub SendEvent(gen as integer, eventName as string, state as string, positionMs as double, final as boolean)
     if m.active = invalid or m.active.generation <> gen then return
     if m.active.sessionId = "" or m.active.itemId = "" then return
     m.active.eventSeq = m.active.eventSeq + 1
     observed = NowMs()
+    posMs = Int(positionMs)
+    if posMs < 0 then posMs = 0
     params = {
         sessionId: m.active.sessionId, itemId: m.active.itemId,
         eventSeq: m.active.eventSeq, state: state, event: eventName,
-        observedAtMs: observed, positionMs: positionMs,
+        observedAtMs: observed, positionMs: posMs,
         seekable: m.active.seekable
     }
     if Str_Of(m.active.ownerKind) = "member" and (Str_Of(m.active.sourceMode) = "tv" or Str_Of(m.active.sourceMode) = "local")
@@ -639,14 +912,23 @@ sub SendEvent(gen as integer, eventName as string, state as string, positionMs a
             params.profileId = ToInt(m.active.profileId, 0)
         end if
     end if
-    durationMs = m.active.durationMs
-    if m.video.duration <> invalid and m.video.duration > 0 then durationMs = Connect_Millis(m.video.duration)
-    if durationMs > 0 then params.durationMs = durationMs
+    durationMs = Int(m.active.durationMs)
+    if m.video.duration <> invalid and m.video.duration > 0 then durationMs = Int(Connect_Millis(m.video.duration))
+    if durationMs > 0 then params["durationMs"] = durationMs
     QueueSend("event", params, "event")
 end sub
 
 sub ClearPlayer()
     m.loadGeneration = m.loadGeneration + 1
+    if m.hosted
+        m.overlayVisible = false
+        m.infoVisible = false
+        m.refreshUrl = ""
+        m.active = invalid
+        m.view = "player"
+        m.top.hostCommand = { type: "clear" }
+        return
+    end if
     m.video.control = "stop"
     m.video.visible = false
     m.video.content = invalid
@@ -662,10 +944,10 @@ sub FinishActive(reason as string, finalState as string, knownPosition = -1 as d
     if m.active = invalid then return
     active = m.active
     gen = active.generation
-    pos = knownPosition
-    if pos < 0
-        pos = Connect_Millis(m.video.position)
-        if pos <= 0 then pos = active.positionMs
+    positionMs = knownPosition
+    if positionMs < 0
+        positionMs = Connect_Millis(m.video.position)
+        if positionMs <= 0 then positionMs = active.positionMs
     end if
     if active.watchConfirmed and finalState <> "error"
         if active.eventSeq > 0 then
@@ -673,11 +955,16 @@ sub FinishActive(reason as string, finalState as string, knownPosition = -1 as d
         end if
     end if
     ClearPlayer()
+    finalPos = Int(positionMs)
+    if finalPos < 0 then finalPos = 0
+    finalDur = Int(active.durationMs)
+    if m.active <> invalid and m.video.duration <> invalid and m.video.duration > 0 then finalDur = Int(Connect_Millis(m.video.duration))
+    if finalDur < 0 then finalDur = 0
     params = {
         reason: reason, sessionId: active.sessionId, itemId: active.itemId,
-        final: { positionMs: pos, observedAtMs: NowMs(), state: finalState }
+        final: { positionMs: finalPos, observedAtMs: NowMs(), state: finalState }
     }
-    if active.durationMs > 0 then params.final.durationMs = active.durationMs
+    if finalDur > 0 then params.final["durationMs"] = finalDur
     QueueSend("end", params, "end")
 end sub
 
@@ -693,6 +980,8 @@ sub onKeyInput()
             PromptKey(key)
         else
             m.promptArmed = true
+            ' Redraw so the "release the remote key first" hint clears on release.
+            Render()
         end if
         return
     end if
@@ -761,13 +1050,13 @@ sub PlayerKey(key as string)
             m.video.control = "pause"
             m.overlayVisible = false
         else
-            m.video.control = "play"
+            ResumePlayback()
             m.overlayVisible = false
         end if
         return
     end if
     if key = "play"
-        m.video.control = "play"
+        ResumePlayback()
         return
     end if
     if key = "pause"
@@ -817,7 +1106,7 @@ sub PromptKey(key as string)
         return
     end if
     if key = "left" or key = "right" or key = "up" or key = "down"
-        m.promptChoice = 1 - m.promptChoice
+        m.promptChoiceIndex = 1 - m.promptChoiceIndex
         Render()
         return
     end if
@@ -831,7 +1120,7 @@ sub PromptKey(key as string)
             Render()
             return
         end if
-        DecidePrompt(m.promptChoice = 1)
+        DecidePrompt(m.promptChoiceIndex = 1)
     end if
 end sub
 
@@ -906,13 +1195,10 @@ sub DecidePrompt(approve as boolean)
     m.prompts.Delete(0)
     m.promptBusy = true
     m.answeredPrompts[promptId] = true
-    QueueSend("decision", {
-        promptId: promptId, pendingId: Str_Of(prompt.pendingId), purpose: Str_Of(prompt.purpose),
-        decision: approve ? "approve" : "decline",
-        occupancyRevision: ToInt(prompt.occupancyRevision, 0),
-        promptNonce: Str_Of(prompt.promptNonce)
-    }, "decision")
-    m.promptChoice = 0
+    decisionText = "decline"
+    if approve then decisionText = "approve"
+    QueueSend("decision", { promptId: promptId, pendingId: Str_Of(prompt.pendingId), purpose: Str_Of(prompt.purpose), decision: decisionText, occupancyRevision: ToInt(prompt.occupancyRevision, 0), promptNonce: Str_Of(prompt.promptNonce) }, "decision")
+    m.promptChoiceIndex = 0
     m.promptArmed = false
     m.promptPin = "0000"
     m.promptPinIndex = 0
@@ -936,7 +1222,7 @@ sub UpdatePrompts(serverPrompts as object)
     end for
     if fresh.Count() > 0 and newest <> ""
         m.activePromptId = newest
-        m.promptChoice = 0
+        m.promptChoiceIndex = 0
         m.promptArmed = false
     end if
     if fresh.Count() = 0
@@ -1039,14 +1325,16 @@ sub AdvanceNext(localConfirm as boolean)
     Render()
 end sub
 
-sub DismissNext(sendEvent as boolean)
+sub DismissNext(reportEvent as boolean)
+    ' Do not name this parameter sendEvent: BrightScript is case-insensitive, so
+    ' it would shadow the SendEvent function called below.
     if m.active = invalid then return
     wasOffered = m.active.nextOffered
     m.active.nextOffered = false
     m.active.nextDismissed = true
     m.active.nextDeadlineMs = 0
     m.active.nextCountdownSec = 0
-    if sendEvent and wasOffered
+    if reportEvent and wasOffered
         SendEvent(m.active.generation, "nextDismissed", Str_Of(m.active.state), m.active.positionMs, false)
     end if
     if m.active.nextEnded
@@ -1082,13 +1370,16 @@ sub HandleAdvanceResult(params as object, result as object)
         transferRef = Str_Of(res.transferRef)
         m.loadGeneration = m.loadGeneration + 1
         gen = m.loadGeneration
-        m.video.control = "stop"
-        m.video.content = invalid
-        m.video.visible = false
-        m.uiLayer.visible = true
+        if not m.hosted
+            m.video.control = "stop"
+            m.video.content = invalid
+            m.video.visible = false
+            m.uiLayer.visible = true
+        end if
         m.overlayVisible = false
         m.infoVisible = false
         m.refreshUrl = ""
+        m.pendingHeaders = invalid
         title = "Rooster TV"
         if type(nextPreview) = "roAssociativeArray" and IsStr(nextPreview.title) and nextPreview.title.Trim() <> ""
             title = Left(nextPreview.title.Trim(), 120)
@@ -1275,7 +1566,7 @@ sub RebuildActions()
         if Connect_AccountToken() = "" then acts.Push({ id: "signin", label: "Sign in" })
     else if m.view = "idle"
         acts.Push({ id: "pair", label: "Pair a guest" })
-        fullLabel = Str_Of(Connect_Manifest()["connect_full_label"])
+        fullLabel = Connect_ManifestValue("connect_full_label")
         if Connect_FullSceneName() <> "" and fullLabel <> ""
             acts.Push({ id: "full", label: fullLabel })
         end if
@@ -1315,6 +1606,7 @@ sub ActivateFocusedAction()
         StartPairing()
     else if id = "full"
         if Connect_FullSceneName() <> "" and not Connect_GuestGate()
+            m.top.connectPlayback = invalid
             m.top.openFullRequested = true
         end if
     else if id = "devices"
@@ -1367,6 +1659,10 @@ sub ActivateFocusedAction()
 end sub
 
 sub Render()
+    if m.hosted
+        RenderHosted()
+        return
+    end if
     if m.upNextPanel <> invalid then m.upNextPanel.visible = false
     if m.view = "player"
         m.uiLayer.visible = m.overlayVisible or m.prompts.Count() > 0 or (m.active <> invalid and m.active.nextOffered)
@@ -1492,10 +1788,10 @@ end function
 function IdleText() as string
     account = Connect_AccountAuth()
     if account <> invalid and Str_Of(account.email) <> ""
-        return "Signed in as " + Str_Of(account.email) + ". Phones on this account find this TV automatically."
+        return "Signed in as " + Str_Of(account.email) + ". Rooster Connect is online. Phones on this account find this TV automatically."
     end if
     if m.anonymousOnly then return "Guest TV. A phone needs a code from this TV."
-    if Connect_AccountToken() <> "" then return "Account connection needs attention."
+    if Connect_AccountToken() <> "" then return "Signed in. Rooster Connect is online. Phones on this account find this TV automatically."
     return "Sign in to make this TV appear on account phones. A different phone needs a guest code."
 end function
 
@@ -1504,7 +1800,12 @@ function DeviceText() as string
     lines.Push("TV: " + Connect_TvName())
     account = Connect_AccountAuth()
     if account <> invalid and Str_Of(account.email) <> "" then lines.Push("Account: " + Str_Of(account.email))
-    if Connect_AccountToken() = "" then lines.Push("Account: signed out (guest pairing only)")
+    if Connect_AccountToken() <> ""
+        if account = invalid or Str_Of(account.email) = "" then lines.Push("Account: signed in")
+    else
+        lines.Push("Account: signed out (guest pairing only)")
+    end if
+    lines.Push("Connection: connected")
     if Connect_GuestGate() then lines.Push("Guest screen: active. Choose a profile on the TV.")
     lines.Push("A guest code allows only temporary control of this TV. It never signs in or shows the account.")
     lines.Push("Removing this TV revokes future access from phones and ends guest access.")
@@ -1513,21 +1814,47 @@ end function
 
 function InfoText() as string
     if m.active = invalid then return ""
-    pos = Connect_Millis(m.video.position)
-    if pos < 0 then pos = m.active.positionMs
+    positionMs = Connect_Millis(m.video.position)
+    if positionMs < 0 then positionMs = m.active.positionMs
     dur = m.active.durationMs
     lines = []
     lines.Push("Title: " + m.active.title)
     lines.Push("State: " + Str_Of(m.active.state))
     if dur > 0
-        lines.Push("Position: " + Int(pos / 1000).ToStr() + " s of " + Int(dur / 1000).ToStr() + " s")
+        lines.Push("Position: " + Int(positionMs / 1000).ToStr() + " s of " + Int(dur / 1000).ToStr() + " s")
     else
-        lines.Push("Position: " + Int(pos / 1000).ToStr() + " s")
+        lines.Push("Position: " + Int(positionMs / 1000).ToStr() + " s")
     end if
     if m.active.content.kind = "live" then lines.Push("Live or catch-up stream")
     if m.active.seekable then lines.Push("Paused or seeking works on this TV") else lines.Push("Seeking is disabled for this stream")
     return JoinLines(lines)
 end function
+
+' Hosted playback keeps the Nuvio player on screen. Only approval prompts and
+' the Up Next card are drawn here, above the player, and the full scene sends
+' remote keys to this receiver while overlayActive is true.
+sub RenderHosted()
+    if m.upNextPanel <> invalid then m.upNextPanel.visible = false
+    m.promptPanel.visible = false
+    showOverlay = m.prompts.Count() > 0 or (m.active <> invalid and m.active.nextOffered)
+    if not showOverlay
+        m.uiLayer.visible = false
+        m.top.overlayActive = false
+        return
+    end if
+    m.uiLayer.visible = true
+    m.bg.visible = false
+    m.brand.visible = false
+    m.tvName.visible = false
+    m.status.visible = false
+    m.body.visible = false
+    m.code.visible = false
+    m.focusLabel.visible = false
+    m.hint.visible = false
+    if m.prompts.Count() = 0 then RenderUpNext()
+    if m.prompts.Count() > 0 then RenderPrompt()
+    m.top.overlayActive = true
+end sub
 
 sub RenderPrompt()
     if m.prompts.Count() = 0 then
@@ -1582,7 +1909,7 @@ sub RenderPrompt()
     end if
     m.promptHint.text = "Local TV remote only. Remote keys cannot approve this prompt."
     m.promptLabel.text = text
-    prefix = "> " + choices[m.promptChoice]
+    prefix = "> " + choices[m.promptChoiceIndex]
     if not m.promptArmed then prefix = prefix + "   (release the remote key first)"
     m.promptChoice.text = prefix
     m.promptPanel.visible = true
@@ -1643,6 +1970,8 @@ sub HandleSendResult(tag as string, result as object, params as object)
             m.active.mediaAccessId = Str_Of(res.mediaAccessId)
             m.active.mediaExpiresAtMs = Connect_Num(res.expiresAtMs, 0)
             if res.DoesExist("positionMs") then m.active.pendingStartMs = Connect_Num(res.positionMs, m.active.pendingStartMs)
+            m.pendingHeaders = invalid
+            if type(res.descriptor.headers) = "roAssociativeArray" then m.pendingHeaders = res.descriptor.headers
             url = Str_Of(res.descriptor.url)
             OpenMediaRequest(gen, url, Str_Of(res.descriptor.kind))
         else if m.active <> invalid and m.active.generation = gen
@@ -1656,6 +1985,8 @@ sub HandleSendResult(tag as string, result as object, params as object)
             if m.active <> invalid and m.active.generation = ToInt(params.generation, m.active.generation) and m.active.sessionId = Str_Of(params.sessionId) and m.active.itemId = Str_Of(params.itemId)
                 m.active.mediaExpiresAtMs = Connect_Num(res.expiresAtMs, 0)
                 m.refreshUrl = Str_Of(res.descriptor.url)
+                m.pendingHeaders = invalid
+                if type(res.descriptor.headers) = "roAssociativeArray" then m.pendingHeaders = res.descriptor.headers
             end if
         end if
         return
@@ -1665,6 +1996,8 @@ sub HandleSendResult(tag as string, result as object, params as object)
             code = ""
             if type(result.error) = "roAssociativeArray" then code = Str_Of(result.error.code)
             if code = "STALE_STATE" or code = "AUTH_REQUIRED"
+                if IsStaleSessionResult(result) then return
+                if OpenInFlight() then return
                 Connect_ForgetSession()
                 m.session = invalid
                 if m.polling
@@ -1688,6 +2021,11 @@ sub HandleSendResult(tag as string, result as object, params as object)
             m.bodyText = ""
         else
             m.hintText = Connect_Message(result)
+        end if
+        if m.hosted
+            ' The session ended. Leave the player scene and return to Connect.
+            m.top.exitToConnect = true
+            return
         end if
         Render()
         return
@@ -1753,6 +2091,7 @@ sub HandleSendResult(tag as string, result as object, params as object)
         if ok and type(res) = "roAssociativeArray"
             if Str_Of(res.status) = "approved"
                 m.signIn = invalid
+                m.anonymousOnly = false
                 m.view = "boot"
                 m.statusLine = "Signed in"
                 m.bodyText = "Connecting this TV to your account..."
@@ -1765,10 +2104,6 @@ sub HandleSendResult(tag as string, result as object, params as object)
             m.hintText = Connect_Message(result)
             Render()
         end if
-        return
-    end if
-    if tag = "end"
-        Render()
         return
     end if
     if tag = "event"

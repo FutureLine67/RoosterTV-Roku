@@ -9,6 +9,7 @@
         <field id="openFullRequested" type="boolean" alwaysNotify="true" />
         <field id="fullDeepLink" type="assocarray" />
         <field id="fullExternalInput" type="assocarray" />
+        <field id="fullConnectPlayback" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/connect/ConnectScene.brs" />
 </component>

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Build the two isolated Roku Connect products.
+"""Build the two Roku Connect products.
 
-Products (built from the same checkout into isolated allowlists):
-    connect  -> dist/roostertv-roku-connect.zip       (receiver only)
+Products (built from the same checkout, different manifests):
+    connect  -> dist/roostertv-roku-connect.zip       (Connect only: ships the
+                full app code and player for Connect playback, hides the full
+                app UI and has no full-app entry)
     full     -> dist/roostertv-roku-connect-full.zip  (receiver + full app)
 
-Both products cold-launch ConnectScene. The receiver-only package uses an
-explicit allowlist and is rejected if it contains full-app files, the full
-scene name, the full-app button label, or a missing static dependency.
+Both products cold-launch ConnectScene and play Connect items in the full
+Nuvio player. The Connect-only manifest has no full-app scene or button label;
+it only names the player scene used for Connect playback.
 """
 
 import argparse
@@ -22,43 +24,19 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DIST = os.path.join(ROOT, "dist")
 PKG_REF = re.compile(r"pkg:/([A-Za-z0-9_./+-]+)")
 
-# Explicit allowlist for the Connect-only product. Nothing else may enter.
-CONNECT_ONLY_ALLOWLIST = [
-    "manifest",
-    "LICENSE",
-    "source/main.brs",
-    "components/Connect.brs",
-    "components/Http.brs",
-    "components/I18n.brs",
-    "components/Util.brs",
-    "components/connect/ConnectScene.xml",
-    "components/connect/ConnectScene.brs",
-    "components/connect/ConnectReceiver.xml",
-    "components/connect/ConnectReceiver.brs",
-    "components/connect/ConnectTask.xml",
-    "components/connect/ConnectTask.brs",
-    "images/icon_hd.png",
-    "images/icon_fhd.png",
-    "images/splash_hd.jpg",
-    "images/splash_fhd.jpg",
+# Manifest lines for the Connect-only product. It ships the full player scene
+# but no full-app scene, fallback or button label.
+CONNECT_ONLY_MANIFEST = [
+    "connect_product=connect",
+    "connect_player_scene=MainScene",
+    "connect_player_fallback=MainSceneBase",
 ]
 
-# Dynamic locale files loaded by source/main.brs.
-CONNECT_ONLY_DIRS = ["locale"]
-
-CONNECT_ONLY_FORBIDDEN_FILES = [
-    "components/MainScene.xml",
-    "components/MainScene.brs",
-    "components/MainSceneBase.xml",
-    "components/views/",
-    "components/tasks/",
-    "components/Rooster.brs",
-    "components/Account.brs",
-]
-
-CONNECT_ONLY_FORBIDDEN_TEXT = [
-    "MainScene",
-    "Open full Rooster TV",
+FULL_MANIFEST = [
+    "connect_product=full",
+    "connect_full_scene=MainScene",
+    "connect_full_fallback=MainSceneBase",
+    "connect_full_label=Open full Rooster TV",
 ]
 
 REQUIRED_CONNECT = [
@@ -72,13 +50,14 @@ REQUIRED_CONNECT = [
     "components/connect/ConnectTask.xml",
     "components/connect/ConnectTask.brs",
     "locale/en.json",
+    "components/MainScene.xml",
+    "components/MainScene.brs",
+    "components/views/PlayerScreen.xml",
+    "components/Playback.brs",
 ]
 
 REQUIRED_FULL = REQUIRED_CONNECT + [
-    "components/MainScene.xml",
-    "components/MainScene.brs",
     "components/MainSceneBase.xml",
-    "components/views/PlayerScreen.xml",
     "web/index.html",
 ]
 
@@ -117,22 +96,9 @@ def manifest_keys(text):
 
 
 def connect_only_files():
-    files = []
-    for rel in CONNECT_ONLY_ALLOWLIST:
-        if not os.path.isfile(os.path.join(ROOT, rel)):
-            fail("allowlisted file is missing: " + rel)
-            continue
-        files.append(rel)
-    for directory in CONNECT_ONLY_DIRS:
-        base = os.path.join(ROOT, directory)
-        if not os.path.isdir(base):
-            fail("allowlisted directory is missing: " + directory)
-            continue
-        for name in sorted(os.listdir(base)):
-            full = os.path.join(base, name)
-            if os.path.isfile(full):
-                files.append((directory + "/" + name).replace(os.sep, "/"))
-    return sorted(set(files))
+    # The Connect-only product ships the full app code so Connect playback can
+    # use the full Nuvio player. The full app UI is hidden at runtime instead.
+    return full_files()
 
 
 def full_files():
@@ -161,21 +127,13 @@ def check_connect_only(files, manifest_text):
     for required in REQUIRED_CONNECT:
         if required not in files:
             ok = fail("connect-only package is missing " + required)
-    for rel in files:
-        if rel in CONNECT_ONLY_FORBIDDEN_FILES or any(rel.startswith(prefix) for prefix in CONNECT_ONLY_FORBIDDEN_FILES if prefix.endswith("/")):
-            ok = fail("connect-only package contains forbidden full-app file " + rel)
     keys = manifest_keys(manifest_text)
     if keys.get("connect_product") != "connect":
         ok = fail("connect-only manifest connect_product is not connect")
-    if "connect_full_scene" in keys or "connect_full_label" in keys:
-        ok = fail("connect-only manifest contains full-product keys")
-    for rel in files:
-        if not (rel.endswith(".brs") or rel.endswith(".xml") or rel == "manifest"):
-            continue
-        text = read_text(rel)
-        for token in CONNECT_ONLY_FORBIDDEN_TEXT:
-            if token in text:
-                ok = fail("connect-only package contains forbidden token " + repr(token) + " in " + rel)
+    if keys.get("connect_player_scene") != "MainScene":
+        ok = fail("connect-only manifest connect_player_scene is not MainScene")
+    if "connect_full_scene" in keys or "connect_full_fallback" in keys or "connect_full_label" in keys:
+        ok = fail("connect-only manifest contains full-app entry keys")
     return check_refs_against(files, "connect-only") and ok
 
 
@@ -239,13 +197,8 @@ def main():
     base_manifest = read_manifest()
     connect_files = connect_only_files()
     full_app_files = full_files()
-    connect_manifest = manifest_with(base_manifest, ["connect_product=connect"])
-    full_manifest = manifest_with(base_manifest, [
-        "connect_product=full",
-        "connect_full_scene=MainScene",
-        "connect_full_fallback=MainSceneBase",
-        "connect_full_label=Open full Rooster TV",
-    ])
+    connect_manifest = manifest_with(base_manifest, CONNECT_ONLY_MANIFEST)
+    full_manifest = manifest_with(base_manifest, FULL_MANIFEST)
     ok = check_connect_only(connect_files, connect_manifest)
     ok = check_full(full_app_files, full_manifest) and ok
 
@@ -261,13 +214,8 @@ def main():
     if args.check:
         return 0
 
-    write_zip(connect_path, connect_files, base_manifest, ["connect_product=connect"])
-    write_zip(full_path, full_app_files, base_manifest, [
-        "connect_product=full",
-        "connect_full_scene=MainScene",
-        "connect_full_fallback=MainSceneBase",
-        "connect_full_label=Open full Rooster TV",
-    ])
+    write_zip(connect_path, connect_files, base_manifest, CONNECT_ONLY_MANIFEST)
+    write_zip(full_path, full_app_files, base_manifest, FULL_MANIFEST)
 
     records = []
     for path, product in [(connect_path, "connect"), (full_path, "full")]:
@@ -277,16 +225,13 @@ def main():
                 return 1 if fail(product + " has a corrupt entry: " + bad) else 1
             stored = set(archive.namelist())
             if product == "connect":
-                if any(name in stored for name in ["components/MainScene.brs", "components/MainScene.xml"]):
-                    return 1 if fail("connect-only ZIP contains full app files") else 1
-                if any(name.startswith("components/views/") for name in stored):
-                    return 1 if fail("connect-only ZIP contains full views") else 1
-                text_blob = "\n".join(archive.read(n).decode("utf-8", "replace") for n in stored if n.endswith(".brs") or n.endswith(".xml"))
-                if "MainScene" in text_blob or "Open full Rooster TV" in text_blob:
-                    return 1 if fail("connect-only ZIP contains full-app token") else 1
+                if "components/MainScene.brs" not in stored or "components/views/PlayerScreen.xml" not in stored:
+                    return 1 if fail("connect-only ZIP is missing the full player files") else 1
                 keys = manifest_keys(archive.read("manifest").decode("utf-8"))
-                if keys.get("connect_product") != "connect" or "connect_full_scene" in keys:
+                if keys.get("connect_product") != "connect" or keys.get("connect_player_scene") != "MainScene":
                     return 1 if fail("connect-only ZIP manifest is wrong") else 1
+                if "connect_full_scene" in keys or "connect_full_label" in keys:
+                    return 1 if fail("connect-only ZIP manifest exposes the full app") else 1
             else:
                 if "components/MainScene.brs" not in stored or "components/views/PlayerScreen.xml" not in stored:
                     return 1 if fail("combined ZIP is missing full-app files") else 1
@@ -308,13 +253,8 @@ def main():
 
 def open_manifest_for(product, base_manifest):
     if product == "connect":
-        return manifest_with(base_manifest, ["connect_product=connect"])
-    return manifest_with(base_manifest, [
-        "connect_product=full",
-        "connect_full_scene=MainScene",
-        "connect_full_fallback=MainSceneBase",
-        "connect_full_label=Open full Rooster TV",
-    ])
+        return manifest_with(base_manifest, CONNECT_ONLY_MANIFEST)
+    return manifest_with(base_manifest, FULL_MANIFEST)
 
 
 if __name__ == "__main__":

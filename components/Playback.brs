@@ -1063,6 +1063,83 @@ function sourceLabels() as object
     return labels
 end function
 
+' Starts a Connect cast item in the normal Nuvio player screen.
+sub Connect_BeginPlayback(host as object)
+    if type(host) <> "roAssociativeArray" then return
+    url = Str_Of(host.url)
+    if LCase(Left(url, 8)) <> "https://" then return
+    title = Str_Of(host.title)
+    if title = "" then title = "Rooster TV"
+    fmt = LCase(Str_Of(host.kind))
+    if fmt = "mpegurl" then fmt = "hls"
+    if fmt <> "hls" and fmt <> "mp4" and fmt <> "dash" and fmt <> "mkv" then fmt = Stream_Format(url)
+    heads = []
+    if type(host.headers) = "roArray" then heads = host.headers
+    startSec = Int(ToInt(host.startMs, 0) / 1000)
+    if startSec < 0 then startSec = 0
+    vid = Str_Of(host.videoId)
+    if vid = "" then vid = "connect:direct"
+    stream = { url: url, name: "Rooster TV", desc: "", addon: "Rooster TV", logo: "", label: "Rooster TV", filename: "", headers: heads, subtitles: [], badges: [], binge: "", order: 0 }
+    m.ctx = {
+        kind: "channel"
+        metaId: vid
+        videoId: vid
+        videoIds: []
+        title: title
+        poster: ""
+        background: ""
+        logo: ""
+        description: ""
+        metaLine: ""
+        episodeLabel: ""
+        rating: ""
+        imdb: ""
+        originalLang: ""
+        seasons: []
+        subs: []
+        streams: [stream]
+        pool: []
+        bingePrefer: ""
+        trailer: invalid
+        meta: invalid
+        metaReady: false
+        pending: ""
+        resumeVideo: ""
+        resumeLabel: ""
+        resumeAlt: []
+        fromStart: true
+        startAt: startSec
+        attempts: [{ url: url, fmt: fmt }]
+        attempt: 0
+        playingUrl: url
+        playingStream: stream
+        savedLink: true
+        cloud: false
+        isTs: false
+        hint: fmt
+        reusedPlay: false
+        retriedDrop: false
+        altFrom: invalid
+        resumeMode: ""
+        loadedSubs: 0
+        direct: true
+        nextAuto: false
+        nextUpSaved: true
+        watchedSaved: true
+        epSeason: -1
+        epEpisode: -1
+        failovers: 0
+    }
+    m.lastSaved = 0
+    m.scrobbleState = ""
+    m.extrasFor = vid
+    m.extrasData = { skipDone: true, nextEp: {}, segments: [], recs: [], parental: [] }
+    showPlayer(0)
+    m.player.partyEnabled = false
+    m.player.loadDetails = false
+    launchAttempt()
+end sub
+
 sub playStream(index as integer, startAt as integer)
     streams = m.ctx.streams
     if streams = invalid or index < 0 or index >= streams.Count() then return
@@ -1521,6 +1598,10 @@ sub Player_Event()
     ev = m.player.event
     if ev = invalid then return
     kind = Str_Of(ev.type)
+    if (kind = "finished" or kind = "error") and m.connectMode and not m.connectClearing
+        ' The Connect receiver reports end and error events for its own session.
+        return
+    end if
     if kind = "close"
         closePlayer(true)
     else if kind = "crash"
@@ -1998,6 +2079,12 @@ sub closePlayer(save as boolean)
 end sub
 
 sub closePlayer_Run(save as boolean)
+    connectClose = false
+    connectState = ""
+    if Bool_Of(m.connectMode, false) and not Bool_Of(m.connectClearing, false)
+        connectClose = true
+        if m.playerVideo <> invalid then connectState = LCase(Str_Of(m.playerVideo.state))
+    end if
     try
         Progress_Soon()
         if m.party <> invalid
@@ -2039,6 +2126,9 @@ sub closePlayer_Run(save as boolean)
         m.list.visible = false
         focusCurrent()
     end try
+    if connectClose and m.connectReceiver <> invalid
+        m.connectReceiver.hostNotice = { type: "playerClosed", state: connectState }
+    end if
 end sub
 
 sub startTrailerLookup(meta as object)
@@ -2303,6 +2393,10 @@ sub Loader_Begin()
 end sub
 
 sub Play_Fail(position as integer, text as string, allowDebridSkip = false as boolean)
+    if Bool_Of(m.connectMode, false) and not Bool_Of(m.connectClearing, false)
+        if m.connectReceiver <> invalid then m.connectReceiver.hostNotice = { type: "playerError", state: "error" }
+        return
+    end if
     if Failover_Next(position, allowDebridSkip) then return
     exhausted = (Bool_Of(St_Pref("sourceFailover"), false) or allowDebridSkip) and ToInt(m.ctx.failovers, 0) > 0
     closePlayer(false)
