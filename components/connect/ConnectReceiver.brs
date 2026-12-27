@@ -64,6 +64,7 @@ sub init()
     m.shuttingDown = false
     m.anonymousOnly = false
     m.needsGuestChoice = false
+    m.autoPairShown = false
     m.polling = false
     m.nextPollAt = 0
     m.pollRetryMs = 1000
@@ -386,6 +387,12 @@ sub onTick()
     if m.session <> invalid and not m.sending and now >= m.nextHeartbeatAt and m.sendQueue.Count() = 0
         m.nextHeartbeatAt = now + 15000
         QueueSend("heartbeat", { foreground: true }, "heartbeat")
+    end if
+    ' Show a fresh 8-digit code when the TV is ready and nobody is connected, so a phone
+    ' or remote that connects for the first time can read the code on the TV.
+    if m.view = "idle" and not m.autoPairShown and m.session <> invalid and m.active = invalid and Connect_AccountToken() = "" and not m.needsGuestChoice and not Connect_GuestGate() and m.prompts.Count() = 0
+        m.autoPairShown = true
+        StartPairing()
     end if
     if m.session <> invalid then StartPoll()
     CheckMediaRefresh()
@@ -813,10 +820,14 @@ sub onVideoState()
         m.active.state = "ended"
         SendEvent(gen, "ended", "ended", positionMs, false)
         ' Hosted playback (combined product) uses the same Up Next card as
-        ' Connect-only: a guest or host-source item waits for OK on this TV.
+        ' Connect-only: a host-source item waits for OK on this TV.
         if m.active.nextRef <> "" and type(m.active.nextContent) = "roAssociativeArray" and not m.active.nextDismissed
             m.active.nextEnded = true
             if not m.active.nextOffered then OfferNext()
+            if m.active.nextAuto and m.active.nextDeadlineMs <= 0
+                m.active.nextDeadlineMs = NowMs() + 10000
+                m.active.nextCountdownSec = 10
+            end if
             return
         end if
         FinishActive("ended", "ended", positionMs)
@@ -1273,11 +1284,11 @@ sub OfferNext()
     if m.active.nextRef = "" or type(m.active.nextContent) <> "roAssociativeArray" then return
     m.active.nextOffered = true
     nextAuto = false
-    if Str_Of(m.active.ownerKind) <> "guest" and Str_Of(m.active.sourceMode) <> "host"
+    if Str_Of(m.active.sourceMode) <> "host"
         if Connect_NextAutoAllowed() then nextAuto = true
     end if
     m.active.nextAuto = nextAuto
-    if m.active.nextAuto
+    if m.active.nextAuto and m.active.nextEnded = true
         m.active.nextDeadlineMs = NowMs() + 10000
         m.active.nextCountdownSec = 10
     else
@@ -1312,6 +1323,7 @@ end sub
 
 sub AdvanceNext(localConfirm as boolean)
     if m.active = invalid or m.active.waitingAdvance then return
+    if not localConfirm and m.active.nextEnded <> true then return
     if m.active.nextRef = "" or type(m.active.nextContent) <> "roAssociativeArray" then return
     m.active.waitingAdvance = true
     successor = { content: m.active.nextContent, positionMs: 0 }
@@ -1413,7 +1425,9 @@ sub HandleAdvanceResult(params as object, result as object)
     end if
     m.active.waitingAdvance = false
     m.hintText = Connect_Message(result)
-    DismissNext(true)
+    m.active.nextAuto = false
+    m.active.nextDeadlineMs = 0
+    m.active.nextCountdownSec = 0
     Render()
 end sub
 
@@ -1432,7 +1446,7 @@ sub RenderUpNext()
     if m.active.waitingAdvance
         m.upNextLabel.text = "Starting: " + title
         m.upNextHint.text = "Asking the TV to move to the next item..."
-    else if m.active.nextAuto
+    else if m.active.nextAuto and m.active.nextEnded = true
         m.upNextLabel.text = "Up next: " + title + " in " + secs.ToStr() + " s"
         m.upNextHint.text = "OK plays next now. Back dismisses."
     else
@@ -1716,7 +1730,7 @@ sub Render()
         m.body.text = m.bodyText
     else if m.view = "pairing"
         m.tvName.text = Connect_TvName()
-        m.status.text = "Pair a guest"
+        m.status.text = "Connect a phone or remote"
         m.code.visible = true
         m.code.text = Connect_FormatCode(m.pairCode)
         remaining = 0
@@ -1725,7 +1739,7 @@ sub Render()
         if m.pairCode = ""
             m.body.text = "The TV is making a code. Keep this screen open."
         else
-            m.body.text = "Enter this code on the guest phone. It works once and expires in " + remaining.ToStr() + " s. Refresh replaces the old code."
+            m.body.text = "Enter this code on the phone or remote. It works once and expires in " + remaining.ToStr() + " s. Refresh replaces the old code."
         end if
     else if m.view = "devices"
         m.tvName.text = Connect_TvName()
@@ -1992,6 +2006,21 @@ sub HandleSendResult(tag as string, result as object, params as object)
         return
     end if
     if tag = "heartbeat"
+        if ok and m.active <> invalid and type(res) = "roAssociativeArray" and type(res.snapshot) = "roAssociativeArray"
+            current = res.snapshot.current
+            if type(current) = "roAssociativeArray" and current.itemId = m.active.itemId
+                if current.autoplaySuspended = true
+                    m.active.nextAuto = false
+                    m.active.nextDeadlineMs = 0
+                    m.active.nextCountdownSec = 0
+                end if
+                if type(current.next) = "roAssociativeArray" and not m.active.nextDismissed
+                    m.active.nextRef = Str_Of(current.next.ref)
+                    m.active.nextContent = current.next.content
+                    m.active.nextPreview = current.next.preview
+                end if
+            end if
+        end if
         if not ok and m.session <> invalid
             code = ""
             if type(result.error) = "roAssociativeArray" then code = Str_Of(result.error.code)

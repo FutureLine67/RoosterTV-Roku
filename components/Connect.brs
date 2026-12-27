@@ -385,6 +385,7 @@ function Connect_ReceiverCall(mode as string, extra as object, timeoutMs as inte
     session = Connect_Session()
     if session = invalid then return { ok: false, status: 0, transport: false, error: { code: "AUTH_REQUIRED", message: "Open the TV app again.", retryable: false, retryAfterMs: 0 }, result: invalid }
     fields = { receiverId: session.receiverId, generation: session.generation }
+    if mode = "state/wait" then fields.Delete("generation")
     if type(extra) = "roAssociativeArray" then fields.Append(extra)
     r = Connect_Mutate(mode, session.token, fields, timeoutMs)
     ' Record the receiver session this request used. A late 401 from an older
@@ -421,7 +422,12 @@ function Connect_DispatchTask(mode as string, params as object) as object
     if mode = "signInStart" then return Connect_TaskEnvelope(Connect_SignInStart(), "The server did not start a TV sign-in.")
     if mode = "signInPoll" then return Connect_TaskEnvelope(Connect_SignInPoll(Str_Of(params.code), Str_Of(params.nonce), Str_Of(params.anon)), "The TV sign-in failed.")
     if mode = "heartbeat" then
-        return Connect_ReceiverCall("receivers/heartbeat", { foreground: params.foreground <> false }, 10000)
+        heartbeat = Connect_ReceiverCall("receivers/heartbeat", { foreground: params.foreground <> false }, 10000)
+        if heartbeat.ok = true
+            stateResult = Connect_ReceiverCall("state/wait", { lastRevision: 0, waitMs: 0 }, 5000)
+            if stateResult.ok = true and type(stateResult.result) = "roAssociativeArray" then heartbeat.result.snapshot = stateResult.result.snapshot
+        end if
+        return heartbeat
     end if
     if mode = "close" then
         session = Connect_Session()
@@ -480,11 +486,33 @@ function Connect_DispatchTask(mode as string, params as object) as object
     if mode = "advance" then
         consent = false
         if params.localConsent = true then consent = true
-        return Connect_ReceiverCall("sessions/advance", {
+        fields = {
             sessionId: Str_Of(params.sessionId), itemId: Str_Of(params.itemId),
             nextRef: Str_Of(params.nextRef), successor: params.successor,
             localConsent: consent
-        }, timeoutMs)
+        }
+        if not consent
+            intent = Connect_ReceiverCall("sessions/advance-intent", { sessionId: fields.sessionId, itemId: fields.itemId, nextRef: fields.nextRef }, 5000)
+            if intent.ok <> true then return intent
+            confirmed = false
+            for attempt = 0 to 12
+                stateResult = Connect_ReceiverCall("state/wait", { lastRevision: 0, waitMs: 0 }, 3000)
+                if stateResult.ok <> true then return stateResult
+                current = stateResult.result.snapshot.current
+                if type(current) <> "roAssociativeArray" then exit for
+                if current.autoplaySuspended = true or current.itemId <> fields.itemId then exit for
+                if type(current.advanceIntent) = "roAssociativeArray"
+                    if current.advanceIntent.intentId = intent.result.intentId and current.advanceIntent.confirmed = true
+                        confirmed = true
+                        fields.intentId = intent.result.intentId
+                        exit for
+                    end if
+                end if
+                sleep(250)
+            end for
+            if not confirmed then return { ok: false, result: invalid, error: { code: "LOCAL_DECISION_REQUIRED", message: "Phone unavailable. Choose Play next on the TV.", retryable: false } }
+        end if
+        return Connect_ReceiverCall("sessions/advance", fields, timeoutMs)
     end if
     if mode = "revokeGuest" then return Connect_ReceiverCall("access/revoke", { scope: "guest" }, timeoutMs)
     if mode = "revokeReceiver" then return Connect_ReceiverCall("access/revoke", { scope: "receiver" }, timeoutMs)
@@ -726,6 +754,9 @@ function Connect_FindLocalProfile(profileId as dynamic) as dynamic
 end function
 
 function Connect_ActiveLocalProfile() as dynamic
+    ' After a phone disconnects or a guest session ends, the TV stays on the neutral guest
+    ' screen and must not keep using any profile until a profile is chosen on the TV.
+    if Connect_GuestGate() then return invalid
     profiles = Connect_LocalProfiles()
     if profiles.Count() = 0 then return invalid
     for each p in profiles

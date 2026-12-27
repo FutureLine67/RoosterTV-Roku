@@ -1,0 +1,39 @@
+name: Build and release Roku Connect
+on:
+  push:
+    branches: ['release/connect-*']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: connect-roku-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global brs@0.45.0
+      - run: python3 -B tools/test_sources.py
+      - run: python3 -B tools/test_preferences.py
+      - run: python3 -B tools/test_errors.py
+      - run: python3 -B tools/test_connect_package.py
+      - run: python3 tools/package.py --check
+      - run: python3 tools/package_connect.py
+      - name: Publish packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(python3 -c 'p=dict(l.strip().split("=",1) for l in open("manifest") if "=" in l); print(".".join(p[k] for k in ("major_version","minor_version","build_version")))')
+          test -s dist/roostertv-roku-connect.zip
+          test -s dist/roostertv-roku-connect-full.zip
+          (cd dist && sha256sum roostertv-roku-connect.zip roostertv-roku-connect-full.zip > SHA256SUMS.txt)
+          gh release create "v${VERSION}" dist/roostertv-roku-connect.zip dist/roostertv-roku-connect-full.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "Rooster TV Roku ${VERSION}" --notes 'Connect receiver and settings updates. Automatic Next requires fresh controller confirmation and starts after the current item ends. Includes Connect-only and combined packages. Physical Roku playback verification remains outstanding.'

@@ -118,9 +118,13 @@ sub drawNav()
         ring.visible = false
         icon = invalid
         name = m.icons[Str_Of(s.id)]
-        if name <> invalid
+        if name <> invalid or Str_Of(s.avatar) <> ""
             icon = g.createChild("Poster")
-            icon.uri = "pkg:/images/s/" + name + "_40.png"
+            if Str_Of(s.avatar) <> ""
+                icon.uri = Str_Of(s.avatar)
+            else
+                icon.uri = "pkg:/images/s/" + name + "_40.png"
+            end if
             icon.width = 40
             icon.height = 40
             icon.translation = [30, 36]

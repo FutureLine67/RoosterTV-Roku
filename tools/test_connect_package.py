@@ -155,7 +155,8 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertNotIn("DecidePrompt", handle_block)
         self.assertNotIn("CompleteLocalProfile", handle_block)
         # Guest and host-source sessions require a local OK; auto advance also needs profile autoplay.
-        self.assertIn('Str_Of(m.active.ownerKind) <> "guest" and Str_Of(m.active.sourceMode) <> "host"', receiver)
+        self.assertIn('if Str_Of(m.active.sourceMode) <> "host"', receiver)
+        self.assertNotIn('Str_Of(m.active.ownerKind) <> "guest" and', receiver)
         self.assertIn("Connect_NextAutoAllowed()", receiver)
         connect = read("components/Connect.brs")
         self.assertIn("function Connect_NextAutoAllowed() as boolean", connect)

@@ -172,7 +172,9 @@ function Settings_Model() as object
     account.rows.Push(Set_Row("nuvioServer", L("Servidor de RoosterTV"), L("Usa el servidor oficial de RoosterTV."), host))
     account.rows.Push(Set_Row("phone", L("Configurar desde el celular"), L("Abre esta dirección en un celular conectado al mismo wifi."), url))
 
-    profilesSection = { id: "profiles", label: L("Perfiles"), subtitle: L("Administrar perfiles de usuario"), rows: [] }
+    profilesSection = { id: "profiles", label: Str_Of(profile.name), subtitle: L("Administrar perfiles de usuario"), rows: [] }
+    profilesSection.avatar = Str_Of(profile.avatar)
+    if ToInt(profile.remote, 0) > 0 then profilesSection.rows.Push(Set_Row("profileSettings", "Edit current profile", "Change your name, PIN or icon.", profile.name))
     for each p in St_Profiles()
         value = ""
         if p.id = profile.id then value = L("En uso")
@@ -503,8 +505,9 @@ function Settings_Model() as object
     content.rows.Push(Set_Header("IPTV"))
     liveSettings = Live_Sections()
     content.rows.Append(liveSettings.rows)
-    sections = [account, profilesSection, party, appearance, layout, content, integration, conn[0]]
-    sections.Append([fusion, playback, tracking, advanced, about])
+    connectSection = { id: "connect", label: "Rooster TV Connect", subtitle: "Pair devices and receive playback", rows: [Set_Row("openConnect", "Open Rooster TV Connect", "Receiver, pairing and connected devices", "")] }
+    sections = [profilesSection, account, party, content, connectSection, appearance, integration, conn[0]]
+    sections.Append([fusion, playback, tracking, about, layout, advanced])
     return { sections: sections }
 end function
 
@@ -589,7 +592,10 @@ sub onSettingsEvent()
         refreshSettings()
         return
     end if
-    if row = "profileSettings"
+    if row = "openConnect"
+        closeSettings()
+        m.top.returnToConnect = true
+    else if row = "profileSettings"
         openMenu("profileSettings", {})
     else if row = "checkUpdates"
         Update_Start(true)
