@@ -82,6 +82,6 @@ for file,name in [('Account','Nuvio_Sync'),('Account','Nuvio_Rpc'),('Account','N
  CODE+=re.search(r'(?ms)^(?:function|sub) '+name+r'\(.*?^end (?:function|sub)',s).group()+'\n'
 with tempfile.TemporaryDirectory() as directory:
  p=Path(directory)/'errors.brs';p.write_text(CODE,encoding='utf8')
- r=subprocess.run([shutil.which('brs') or 'brs',str(p)],capture_output=True,text=True)
+ r=subprocess.run([shutil.which('brs') or 'brs',str(p)],cwd=directory,capture_output=True,text=True)
  print(r.stdout,r.stderr)
  if r.returncode or 'FAIL' in r.stdout or 'Finished error scenarios' not in r.stdout:raise SystemExit(1)

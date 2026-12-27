@@ -148,7 +148,7 @@ function Bool_Of(b, fallback)
 end function
 """
 for file, name in [("Account","ProfileEdit_Save"),("MainScene","Source_Configured"),("MainScene","Source_Check"),
-                   ("LiveUi","Live_Host"),("RoosterSync","Rs_SyncPlaylists")]:
+                   ("LiveUi","Live_Host"),("RoosterSync","Rs_PlaylistOwnerCurrent"),("RoosterSync","Rs_SyncPlaylists")]:
     source = (COMPONENTS / (file + ".brs")).read_text(encoding="utf8")
     CODE += re.search(r"(?ms)^(?:function|sub) " + name + r"\(.*?^end (?:function|sub)", source).group() + "\n"
 
@@ -156,7 +156,7 @@ with tempfile.TemporaryDirectory() as directory:
     path = Path(directory) / "sources.brs"
     path.write_text(CODE, encoding="utf8")
     import shutil
-    result = subprocess.run([shutil.which("brs") or "brs", str(path)], capture_output=True, text=True)
+    result = subprocess.run([shutil.which("brs") or "brs", str(path)], cwd=directory, capture_output=True, text=True)
     print(result.stdout, result.stderr)
     if result.returncode or "FAIL" in result.stdout or "Finished source scenarios" not in result.stdout:
         raise SystemExit(1)

@@ -105,6 +105,6 @@ setup=re.sub(r'(?ms)^function Rs_PrefScope\(.*?^end function','',setup)
 code+='\n'+setup+'\n'+(root/'components/IptvPrefs.brs').read_text()
 with tempfile.TemporaryDirectory() as tmp:
  p=Path(tmp)/'preferences.brs';p.write_text(code)
- r=subprocess.run([shutil.which('brs') or 'brs',str(p)],capture_output=True,text=True)
+ r=subprocess.run([shutil.which('brs') or 'brs',str(p)],cwd=tmp,capture_output=True,text=True)
  print(r.stdout,r.stderr)
  if r.returncode or 'FAIL' in r.stdout or 'Finished preference scenarios' not in r.stdout:raise SystemExit(1)
