@@ -182,6 +182,9 @@ end sub
 
 sub Live_FavToggle(key as string)
     if key = "" then return
+    previous = St_Get("iptvFavs_" + St_ActiveProfile().id, [])
+    if type(previous) <> "roArray" then previous = []
+    desired = not m.favs.DoesExist(key)
     if m.favs.DoesExist(key)
         m.favs.Delete(key)
         out = []
@@ -194,7 +197,60 @@ sub Live_FavToggle(key as string)
         m.favOrder.Push(key)
     end if
     St_Set("iptvFavs_" + St_ActiveProfile().id, m.favOrder)
+    if FormatJson(St_Get("iptvFavs_" + St_ActiveProfile().id, [])) <> FormatJson(m.favOrder)
+        Live_FavLoad()
+        m.top.event = { action: "toast", text: "Could not save this favorite on the TV." }
+        return
+    end if
+    if Rs_SignedIn() and Rs_FavoriteAccountSource(key) and not Rs_FavoriteQueue(key, desired)
+        St_Set("iptvFavs_" + St_ActiveProfile().id, previous)
+        Live_FavLoad()
+        if FormatJson(St_Get("iptvFavs_" + St_ActiveProfile().id, [])) = FormatJson(previous)
+            m.top.event = { action: "toast", text: "Favorite sync is unavailable. Try again after your profile loads." }
+        else
+            m.top.event = { action: "toast", text: "The TV could not restore your favorite. Try again." }
+        end if
+        return
+    end if
     Rs_SetupDirty()
+    Live_FavoriteSync()
+end sub
+
+sub Live_FavoriteSync()
+    if not Rs_SignedIn() or not m.loaded or m.all.Count() = 0 or m.loadedPid <> St_ActiveProfile().id then return
+    if m.favTask <> invalid
+        m.favQueued = true
+        return
+    end if
+    params = {}
+    if Bool_Of(m.lazy, false) then params.rows = m.all.Join(Chr(10))
+    m.favSyncAt = Live_Now()
+    m.favProfileId = St_ActiveProfile().id
+    m.favTask = CreateObject("roSGNode", "IptvTask")
+    m.favTask.mode = "favorites"
+    m.favTask.params = params
+    m.favTask.observeField("result", "onFavoriteSyncDone")
+    m.favTask.control = "RUN"
+end sub
+
+sub onFavoriteSyncDone(event as object)
+    task = event.getRoSGNode()
+    if m.favTask = invalid or not task.isSameNode(m.favTask) then return
+    task.unobserveField("result")
+    answer = task.result
+    if type(answer) <> "roAssociativeArray" then answer = {}
+    m.favTask = invalid
+    if St_ActiveProfile().id = m.favProfileId and Rs_FavoriteApply(answer)
+        Live_FavLoad()
+        Live_BuildGroups()
+        Live_ApplyGroup(false)
+        if m.mode = "watch" then Watch_Paint()
+        m.top.event = { action: "channels" }
+    end if
+    if Bool_Of(m.favQueued, false)
+        m.favQueued = false
+        Live_FavoriteSync()
+    end if
 end sub
 
 function Live_ProfileChanged() as boolean
@@ -565,6 +621,7 @@ sub onChannels_Run(event as object)
     errs = r.errors
     if type(errs) = "roArray" and errs.Count() > 0 then m.top.event = { action: "toast", text: L("No se pudo cargar: {n}").Replace("{n}", errs.Join(", ")) }
     m.top.event = { action: "channels", loaded: true }
+    Live_FavoriteSync()
     if m.pendingPlay <> invalid
         key = m.pendingPlay
         m.pendingPlay = invalid
@@ -738,10 +795,10 @@ function Live_Rec(i as dynamic) as dynamic
     hit = m.recCache[id]
     if hit <> invalid then return hit
     f = m.all[i].Split(Chr(9))
-    while f.Count() < 7
+    while f.Count() < 8
         f.Push("")
     end while
-    c = { k: f[0], n: f[1], g: f[2], l: f[3], u: f[4], e: f[5] }
+    c = { k: f[0], n: f[1], g: f[2], l: f[3], u: f[4], e: f[5], t: f[7] }
     if f[6] <> ""
         c.a = []
         for each part in f[6].Split(Chr(1))
@@ -1299,6 +1356,7 @@ sub onClockTimer()
         if Bool_Of(m.ovOpen, false) then Overlay_Render()
     end if
     if m.top.active and m.mode = "guide" and m.loaded then Live_Render()
+    if m.top.active and m.loaded and Live_Now() - ToInt(m.favSyncAt, 0) >= 120 then Live_FavoriteSync()
 end sub
 
 function Live_LocalNow() as object
@@ -2028,15 +2086,29 @@ function Live_LocalBatch(stations as object, start as integer) as object
         m.localWords=CreateObject("roRegex","[^A-Z0-9]+","")
     end if
     hits=[]
+    now=Live_Now()
     finishIndex=start+100
     if finishIndex>m.all.Count() then finishIndex=m.all.Count()
     for index=start to finishIndex-1
         c=Live_Rec(index)
         if c<>invalid and Live_LocalVisible(c)
             words=Stn_Normalize(Live_Name(c)+" "+Str_Of(c.e)+" "+Str_Of(c.g),m.localWords)
+            guideChecked=false : current=invalid : following=invalid
             for station=0 to m.localRules.Count()-1
                 score=Stn_ScoreWords(m.localRules[station],words)
-                if score>0 then hits.Push({station:station,key:Str_Of(c.k),name:Live_Name(c),logo:Str_Of(c.l),sortkey:Right("000"+(1000-score).ToStr(),3)+Right("0000000"+index.ToStr(),7)})
+                if score>0
+                    hit={station:station,key:Str_Of(c.k),name:Live_Name(c),logo:Str_Of(c.l),sortkey:Right("000"+(1000-score).ToStr(),3)+Right("0000000"+index.ToStr(),7)}
+                    if not guideChecked
+                        current=Live_At(c,now)
+                        if current<>invalid then following=Live_After(c,current.b)
+                        guideChecked=true
+                    end if
+                    if current<>invalid
+                        hit.now=Str_Of(current.t)
+                        if following<>invalid then hit.next=Str_Of(following.t)
+                    end if
+                    hits.Push(hit)
+                end if
             end for
         end if
     end for

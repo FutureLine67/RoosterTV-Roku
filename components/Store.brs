@@ -2,8 +2,78 @@ function St_Section() as object
     return CreateObject("roRegistrySection", "nuviotv")
 end function
 
+' Pending favorite edits must survive a Roku reboot. cachefs: is evictable, so
+' this small queue lives in the transactional registry and refuses overflow.
+function St_FavoriteQueueWrite(rows as object) as boolean
+    if type(rows) <> "roArray" or rows.Count() > 100 then return false
+    raw = FormatJson(rows)
+    rawBytes = CreateObject("roByteArray")
+    rawBytes.FromAsciiString(raw)
+    if rawBytes.Count() > 10000 then return false
+    sec = CreateObject("roRegistrySection", "roostertv_favorites")
+    if sec = invalid then return false
+    old = ""
+    hadOld = sec.Exists("ops")
+    if hadOld then old = sec.Read("ops")
+    ok = sec.Write("ops", raw)
+    if ok then ok = sec.Flush()
+    if ok then ok = sec.Read("ops") = raw
+    if ok then return true
+    if hadOld
+        sec.Write("ops", old)
+    else
+        sec.Delete("ops")
+    end if
+    sec.Flush()
+    return false
+end function
+
+function St_FavoriteQueueRead() as dynamic
+    sec = CreateObject("roRegistrySection", "roostertv_favorites")
+    if sec = invalid then return invalid
+    if sec.Exists("ops")
+        rows = ParseJson(sec.Read("ops"))
+        if type(rows) <> "roArray" or rows.Count() > 100 then return invalid
+        for each edit in rows
+            if type(edit) <> "roAssociativeArray" then return invalid
+            if not IsStr(edit.owner) or not IsStr(edit.profileUuid) or not IsStr(edit.localProfileId) or not IsStr(edit.key) or not IsStr(edit.operationId) or not IsBool(edit.favorite) then return invalid
+        end for
+        return rows
+    end if
+    old = St_Get("rsFavoriteOps", [])
+    if type(old) <> "roArray" then return invalid
+    if old.Count() = 0 then return []
+    if not St_FavoriteQueueWrite(old) then return invalid
+    St_Remove("rsFavoriteOps")
+    return old
+end function
+
+function St_FavoriteSynced(profileUuid as string) as boolean
+    if Len(profileUuid) <> 36 then return false
+    sec = CreateObject("roRegistrySection", "roostertv_favorites")
+    if sec = invalid then return false
+    return sec.Read("done_" + profileUuid) = "1"
+end function
+
+function St_FavoriteMarkSynced(profileUuid as string) as boolean
+    if Len(profileUuid) <> 36 then return false
+    sec = CreateObject("roRegistrySection", "roostertv_favorites")
+    if sec = invalid then return false
+    if not sec.Write("done_" + profileUuid, "1") then return false
+    if not sec.Flush() then return false
+    return sec.Read("done_" + profileUuid) = "1"
+end function
+
+sub St_FavoriteClearSynced(profileUuid as string)
+    if Len(profileUuid) <> 36 then return
+    sec = CreateObject("roRegistrySection", "roostertv_favorites")
+    if sec = invalid then return
+    sec.Delete("done_" + profileUuid)
+    sec.Flush()
+end sub
+
 function St_Big(key as string) as boolean
-    for each prefix in ["library_", "progress_", "libops_"]
+    for each prefix in ["library_", "progress_", "libops_", "rsFavoriteOps"]
         if Left(key, Len(prefix)) = prefix then return true
     end for
     return false
@@ -135,12 +205,12 @@ function St_Profiles() as object
     if type(list) = "roArray"
         for each p in list
             if type(p) = "roAssociativeArray" and IsStr(p.id) and IsStr(p.name)
-                clean.Push({ id: p.id, name: p.name, color: Str_Of(p.color), remote: ToInt(p.remote, 0), avatar: Str_Of(p.avatar), pin: p.pin = true })
+                clean.Push({ id: p.id, name: p.name, color: Str_Of(p.color), remote: ToInt(p.remote, 0), uuid: Str_Of(p.uuid), avatar: Str_Of(p.avatar), pin: p.pin = true })
             end if
         end for
     end if
     if clean.Count() = 0
-        clean.Push({ id: "p1", name: L("Principal"), color: "", remote: 0, avatar: "", pin: false })
+        clean.Push({ id: "p1", name: L("Principal"), color: "", remote: 0, uuid: "", avatar: "", pin: false })
         St_Set("profiles", clean)
     end if
     St_MemoSet("profiles", St_CopyList(clean))
@@ -207,6 +277,7 @@ function St_DeleteProfile(pid as string) as boolean
     if profiles.Count() <= 1 then return false
     idx = St_ProfileIndex(profiles, pid)
     if idx < 0 then return false
+    if not St_ClearProfileFavorites(pid) then return false
     profiles.Delete(idx)
     St_Set("profiles", profiles)
     St_Remove("addons_" + pid)
@@ -220,6 +291,27 @@ function St_DeleteProfile(pid as string) as boolean
         s.active = profiles[0].id
         St_SaveSettings(s)
     end if
+    return true
+end function
+
+function St_ClearProfileFavorites(pid as string) as boolean
+    if pid = "" then return false
+    queue = St_FavoriteQueueRead()
+    if type(queue) <> "roArray" then return false
+    kept = []
+    for each edit in queue
+        if Str_Of(edit.localProfileId) <> pid then kept.Push(edit)
+    end for
+    if kept.Count() <> queue.Count()
+        if not St_FavoriteQueueWrite(kept) then return false
+    end if
+    for each profile in St_Profiles()
+        if Str_Of(profile.id) = pid and Str_Of(profile.uuid) <> "" then St_FavoriteClearSynced(Str_Of(profile.uuid))
+    end for
+    for each prefix in ["iptvFavs_", "iptvRecent_", "iptvLastGroup_", "iptvPrefs_", "iptvReminders_"]
+        St_Remove(prefix + pid)
+        if St_Get(prefix + pid, invalid) <> invalid then return false
+    end for
     return true
 end function
 

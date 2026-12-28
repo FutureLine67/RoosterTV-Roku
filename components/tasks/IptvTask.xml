@@ -36,6 +36,7 @@
     <script type="text/brightscript" uri="pkg:/components/SportsSchedule.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterSync.brs" />
     <script type="text/brightscript" uri="pkg:/components/RoosterSetup.brs" />
+    <script type="text/brightscript" uri="pkg:/components/RoosterFavorites.brs" />
     <script type="text/brightscript" uri="pkg:/components/Vod.brs" />
     <script type="text/brightscript" uri="pkg:/components/VodBuild.brs" />
     <script type="text/brightscript" uri="pkg:/components/Content.brs" />

@@ -24,9 +24,6 @@ sub init()
     else
         m.video = m.top.findNode("video")
     end if
-    m.opening = m.top.findNode("opening")
-    m.openingTimer = m.top.findNode("openingTimer")
-    m.openingActive = false
     m.uiLayer = m.top.findNode("uiLayer")
     m.bg = m.top.findNode("bg")
     m.brand = m.top.findNode("brand")
@@ -34,6 +31,17 @@ sub init()
     m.status = m.top.findNode("status")
     m.body = m.top.findNode("body")
     m.code = m.top.findNode("code")
+    m.nowCard = m.top.findNode("nowCard")
+    m.nowArtwork = m.top.findNode("nowArtwork")
+    m.nowArtworkUrl = ""
+    m.nowFallback = m.top.findNode("nowFallback")
+    m.nowTitle = m.top.findNode("nowTitle")
+    m.nowState = m.top.findNode("nowState")
+    m.nowProgress = m.top.findNode("nowProgress")
+    m.nowTime = m.top.findNode("nowTime")
+    m.handoffIndicator = m.top.findNode("handoffIndicator")
+    m.handoffBadge = m.top.findNode("handoffBadge")
+    m.handoffText = m.top.findNode("handoffText")
     m.focusLabel = m.top.findNode("focusLabel")
     m.hint = m.top.findNode("hint")
     m.promptPanel = m.top.findNode("promptPanel")
@@ -51,8 +59,6 @@ sub init()
     m.tickTimer.control = "start"
     m.video.observeField("state", "onVideoState")
     m.video.observeField("position", "onVideoPosition")
-    if m.opening <> invalid then m.opening.observeField("state", "onOpeningState")
-    if m.openingTimer <> invalid then m.openingTimer.observeField("fire", "stopOpening")
 
     m.view = "boot"
     m.focusIndex = 0
@@ -107,7 +113,6 @@ sub init()
         Host_Begin()
         return
     end if
-    StartOpening()
     Render()
     StartOpen()
 end sub
@@ -117,7 +122,6 @@ end sub
 sub Host_Begin()
     m.uiLayer.visible = false
     m.top.overlayActive = false
-    if m.opening <> invalid then m.opening.visible = false
     SeedHostedActive()
     m.session = Connect_Session()
     m.view = "player"
@@ -175,35 +179,6 @@ sub onHostNotice()
             FinishActive("stopped", "ended", m.active.positionMs)
         end if
     end if
-end sub
-
-' ---- Opening animation ---------------------------------------------------
-
-sub StartOpening()
-    if m.opening = invalid then return
-    m.openingActive = true
-    m.opening.visible = true
-    item = CreateObject("roSGNode", "ContentNode")
-    item.url = "pkg:/assets/rooster-tv-opening.mp4"
-    item.streamFormat = "mp4"
-    m.opening.content = item
-    if m.openingTimer <> invalid then m.openingTimer.control = "start"
-    m.opening.control = "play"
-end sub
-
-sub onOpeningState()
-    if m.opening = invalid or not m.openingActive then return
-    st = LCase(Str_Of(m.opening.state))
-    if st = "finished" or st = "error" then stopOpening()
-end sub
-
-sub stopOpening()
-    if m.opening = invalid or not m.openingActive then return
-    m.openingActive = false
-    if m.openingTimer <> invalid then m.openingTimer.control = "stop"
-    m.opening.control = "stop"
-    m.opening.visible = false
-    m.opening.content = invalid
 end sub
 
 ' ---- App lifecycle fields ------------------------------------------------
@@ -599,6 +574,10 @@ function CmdOpenItem(cmd as object, args as object) as object
     m.pendingHeaders = invalid
     preview = args.preview
     if type(preview) = "roAssociativeArray" and IsStr(preview.title) then m.active.title = Left(preview.title.Trim(), 120)
+    if type(preview) = "roAssociativeArray"
+        art = Str_Of(preview.artworkUrl)
+        if LCase(Left(art, 8)) = "https://" then m.active.artworkUrl = art
+    end if
     if m.active.title = "" then m.active.title = "Rooster TV"
     if args.DoesExist("positionMs") then m.active.pendingStartMs = Connect_Num(args.positionMs, 0)
     nextInfo = args.next
@@ -873,6 +852,7 @@ sub onVideoPosition()
     posMs = Connect_Millis(m.video.position)
     if posMs < 0 then return
     m.active.positionMs = posMs
+    if m.nowCard <> invalid and m.nowCard.visible then RenderNowCard()
     if m.video.state = "playing" and m.active.watchConfirmed
         if m.active.state <> "playing"
             ' Some players resume playback without a state change event.
@@ -1408,6 +1388,10 @@ sub HandleAdvanceResult(params as object, result as object)
             nextAuto: false, nextEnded: false, waitingAdvance: false,
             refreshUrl: "", refreshRetried: false, streamKind: "", profileId: profileId
         }
+        if type(nextPreview) = "roAssociativeArray"
+            art = Str_Of(nextPreview.artworkUrl)
+            if LCase(Left(art, 8)) = "https://" then m.active.artworkUrl = art
+        end if
         m.view = "player"
         if mode = "local"
             exact = Connect_LocalExact(nextContent)
@@ -1673,6 +1657,7 @@ sub ActivateFocusedAction()
 end sub
 
 sub Render()
+    RenderHandoffIndicator()
     if m.hosted
         RenderHosted()
         return
@@ -1692,6 +1677,8 @@ sub Render()
         if m.active.state = "opening" or m.active.state = "buffering" then m.status.text = "Opening stream..."
         m.body.visible = true
         m.body.text = "Back closes this overlay. Select resumes. Stop ends playback."
+        m.focusLabel.translation = [120, 850]
+        RenderNowCard()
         m.code.visible = false
         m.focusLabel.visible = true
         m.focusLabel.text = "> Resume"
@@ -1706,6 +1693,8 @@ sub Render()
         return
     end if
     m.video.visible = m.active <> invalid
+    m.nowCard.visible = false
+    m.focusLabel.translation = [120, 760]
     m.uiLayer.visible = true
     m.bg.visible = true
     m.brand.visible = true
@@ -1790,6 +1779,62 @@ sub Render()
     if m.prompts.Count() > 0 then RenderPrompt()
 end sub
 
+sub RenderHandoffIndicator()
+    if m.handoffIndicator = invalid then return
+    m.handoffIndicator.visible = not m.shuttingDown
+    if m.session = invalid
+        m.handoffBadge.color = "0x404650EC"
+        m.handoffText.text = "Rooster TV Connect · Connecting"
+    else
+        m.handoffBadge.color = "0xB35600EC"
+        m.handoffText.text = "Rooster TV Connect · Handoff on"
+    end if
+end sub
+
+function Connect_DisplayTime(ms as dynamic) as string
+    seconds = Int(Connect_Num(ms, 0) / 1000)
+    if seconds < 0 then seconds = 0
+    hours = Int(seconds / 3600)
+    minutes = Int((seconds Mod 3600) / 60)
+    remainder = seconds Mod 60
+    minuteText = minutes.ToStr()
+    secondText = remainder.ToStr()
+    if Len(secondText) < 2 then secondText = "0" + secondText
+    if hours > 0
+        if Len(minuteText) < 2 then minuteText = "0" + minuteText
+        return hours.ToStr() + ":" + minuteText + ":" + secondText
+    end if
+    return minuteText + ":" + secondText
+end function
+
+sub RenderNowCard()
+    if m.nowCard = invalid then return
+    m.nowCard.visible = m.active <> invalid and m.view = "player" and not m.hosted and m.overlayVisible
+    if not m.nowCard.visible then return
+    m.nowTitle.text = Str_Of(m.active.title)
+    m.nowState.text = "Playing on " + Connect_TvName()
+    if Str_Of(m.active.state) = "paused" then m.nowState.text = "Paused on " + Connect_TvName()
+    if Str_Of(m.active.state) = "opening" or Str_Of(m.active.state) = "buffering" then m.nowState.text = "Opening on " + Connect_TvName()
+    art = Str_Of(m.active.artworkUrl)
+    if LCase(Left(art, 8)) <> "https://" then art = ""
+    if art <> m.nowArtworkUrl
+        m.nowArtworkUrl = art
+        m.nowArtwork.uri = art
+    end if
+    m.nowArtwork.visible = art <> ""
+    m.nowFallback.visible = art = ""
+    duration = Connect_Num(m.active.durationMs, 0)
+    position = Connect_Num(m.active.positionMs, 0)
+    if duration > 0
+        if position > duration then position = duration
+        m.nowProgress.width = Int(385.0 * position / duration)
+        m.nowTime.text = Connect_DisplayTime(position) + " / " + Connect_DisplayTime(duration)
+    else
+        m.nowProgress.width = 0
+        if m.active.content.kind = "live" then m.nowTime.text = "LIVE" else m.nowTime.text = Connect_DisplayTime(position)
+    end if
+end sub
+
 function JoinLines(list as object) as string
     out = ""
     for each item in list
@@ -1848,6 +1893,7 @@ end function
 ' the Up Next card are drawn here, above the player, and the full scene sends
 ' remote keys to this receiver while overlayActive is true.
 sub RenderHosted()
+    if m.nowCard <> invalid then m.nowCard.visible = false
     if m.upNextPanel <> invalid then m.upNextPanel.visible = false
     m.promptPanel.visible = false
     showOverlay = m.prompts.Count() > 0 or (m.active <> invalid and m.active.nextOffered)

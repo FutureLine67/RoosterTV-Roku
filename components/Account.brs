@@ -308,7 +308,7 @@ function Nuvio_Sync() as object
                 avatar = Str_Of(row.avatar_url).Trim()
                 avatarId = Str_Any(row.avatar_id)
                 if avatar = "" and avatarId <> "" and IsStr(avatars[avatarId]) then avatar = avatars[avatarId]
-                profiles.Push({ id: "n" + index.ToStr(), name: Left(name, 24), color: UCase(Left(color, 6)), remote: index, avatar: avatar, primaryAddons: Bool_Of(row.uses_primary_addons, false) and index <> 1 })
+                profiles.Push({ id: "n" + index.ToStr(), name: Left(name, 24), color: UCase(Left(color, 6)), remote: index, uuid: Str_Of(row.id), avatar: avatar, primaryAddons: Bool_Of(row.uses_primary_addons, false) and index <> 1 })
                 usesPrimary["n" + index.ToStr()] = Bool_Of(row.uses_primary_addons, false)
             end if
         end if
@@ -320,7 +320,7 @@ function Nuvio_Sync() as object
         if name = "" then name = L("Perfil ") + "1"
         color = Str_Of(current.color)
         if color = "" then color = "3185F5"
-        profiles.Push({ id: "n1", name: Left(name, 24), color: UCase(Left(color, 6)), remote: 1, avatar: Str_Of(current.avatar), primaryAddons: false })
+        profiles.Push({ id: "n1", name: Left(name, 24), color: UCase(Left(color, 6)), remote: 1, uuid: "", avatar: Str_Of(current.avatar), primaryAddons: false })
         usesPrimary["n1"] = false
     end if
     locks = Nuvio_Rpc("sync_pull_profile_locks", {})
@@ -343,6 +343,15 @@ function Nuvio_Sync() as object
     end if
     St_IntegMigrate()
     prevActive = Str_Of(St_ActiveProfile().id)
+    for each previous in St_Profiles()
+        replacement = invalid
+        for each incoming in profiles
+            if Str_Of(incoming.id) = Str_Of(previous.id) then replacement = incoming
+        end for
+        if replacement = invalid or (Str_Of(previous.uuid) <> "" and Str_Of(replacement.uuid) <> Str_Of(previous.uuid))
+            if not St_ClearProfileFavorites(Str_Of(previous.id)) then return { ok: false, error: "Could not safely clear this TV profile's pending favorites." }
+        end if
+    end for
     St_Set("profiles", profiles)
     s = St_Settings()
     s.shared = false

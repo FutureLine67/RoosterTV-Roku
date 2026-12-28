@@ -5,7 +5,7 @@ sub RoosterLocalLoad(zip as string,force=false as boolean)
         return
     end if
     Local_Reset()
-    m.local={profile:Iptv_Pid(),scope:Rs_PrefScope(),stations:[],matches:[],seen:[],counts:[],priorities:{},forceDiscovery:force or zip<>"",selected:-1,query:"",search:[],scan:0,phase:"",focus:"",stationFocus:"",loading:true,status:"Loading stations...",area:"",zip:zip}
+    m.local={profile:Iptv_Pid(),scope:Rs_PrefScope(),stations:[],matches:[],seen:[],counts:[],priorities:{},forceDiscovery:force or zip<>"",selected:-1,scan:0,phase:"",focus:"",stationFocus:"",loading:true,status:"Loading stations...",area:"",zip:zip}
     Local_CreateView()
     Local_Show()
     m.localTask=CreateObject("roSGNode","IptvTask")
@@ -122,7 +122,6 @@ sub Local_StartDiscovery(query as string)
         end if
     end if
     m.local.phase="" : m.local.loading=query="" : m.local.status="Finding matching channel categories..."
-    if query<>"" then m.local.status="Searching your channel categories..."
     m.local.progressClock=CreateObject("roTimespan")
     Local_Show()
     m.localScanTask=CreateObject("roSGNode","IptvTask")
@@ -157,13 +156,11 @@ sub onLocalDiscoveryReady(event as object)
         m.local.status="Channels could not load. Refresh to retry."
     else if Str_Of(result.query)=""
         m.local.matches=result.matches : m.local.counts=result.counts : m.local.priorities=result.priorities
-    else if Str_Of(result.query)=m.local.query
-        m.local.search=result.search : m.local.focus="search"
     end if
     if ToInt(result.failures,0)>0 then m.local.status="Some categories could not load. Refresh to retry."
     if Bool_Of(result.limited,false)
         if m.local.status<>"" then m.local.status+=" "
-        m.local.status+="Showing the first matching feeds. Search to narrow the results."
+        m.local.status+="Showing the first matching feeds."
     end if
     if Str_Of(result.query)="" and Bool_Of(result.ok,false) and ToInt(result.failures,0)=0
         m.localCache={profile:m.local.profile,scope:m.local.scope,key:m.local.cacheKey,expires:CreateObject("roDateTime").AsSeconds()+300,matches:m.local.matches,counts:m.local.counts,priorities:m.local.priorities,status:m.local.status}
@@ -196,16 +193,6 @@ sub onLocalTick()
             state.seen=[] : state.phase="" : state.status="" : state.focus=""
             m.localTimer.control="stop" : Local_Show()
         end if
-    else if state.phase="search"
-        result=m.livePage.callFunc("Live_LocalSearch",state.query,state.scan)
-        for each hit in result.hits
-            if state.search.Count()<150 then state.search.Push(hit)
-        end for
-        state.scan=result.next
-        if result.done or state.search.Count()>=150
-            state.phase="" : state.status="" : state.focus="search"
-            m.localTimer.control="stop" : Local_Show()
-        end if
     else
         m.localTimer.control="stop"
     end if
@@ -217,18 +204,20 @@ sub Local_Show()
     if state.selected<0
         actions.Push({id:"edit",label:"ZIP "+state.zip+"   Edit ZIP"})
         actions.Push({id:"retry",label:"Refresh"})
+        actions.Push({id:"guide",label:"Open full Live TV guide"})
         matched=0
         for pass=0 to 1
             for i=0 to state.stations.Count()-1
                 station=state.stations[i] : count=state.counts[i]
                 if count>0 and pass=0 then matched++
                 if (pass=0 and count>0) or (pass=1 and count=0)
-                    action="Search" : logo=""
+                    action="No feed" : logo=""
                     if count>0 then logo=state.matches[i][0].logo
                     if count=1 then action="Play"
                     if count>1 then action=count.ToStr()+" feeds"
                     detail=station.city
                     if station.distance<>"" then detail+="  ·  "+station.distance
+                    if count>0 and Str_Of(state.matches[i][0].now)<>"" then detail+="  ·  Now: "+Str_Of(state.matches[i][0].now)
                     items.Push({id:"station:"+i.ToStr(),title:station.network+"  "+station.callsign,detail:detail,number:station.number,logo:logo,action:action})
                 end if
             end for
@@ -238,14 +227,15 @@ sub Local_Show()
     else
         station=state.stations[state.selected]
         title=station.callsign+"  "+station.network : area="Choose a channel from your lineup"
-        actions=[{id:"back",label:"Back to stations"},{id:"search",label:"Search all my channels"}]
-        if state.query<>"" then actions.Push({id:"clear",label:"Clear search"})
+        actions=[{id:"back",label:"Back to stations"},{id:"guide",label:"Open full Live TV guide"}]
         feeds=state.matches[state.selected]
-        if state.query<>"" then feeds=state.search : area="Search: "+state.query+" · up to 150 channels"
         for each feed in feeds
-            items.Push({id:"feed:"+feed.key,title:feed.name,detail:station.callsign,number:station.number,logo:feed.logo,action:"Play"})
+            detail=station.callsign
+            if Str_Of(feed.now)<>"" then detail+="  ·  Now: "+Str_Of(feed.now)
+            if Str_Of(feed.next)<>"" then detail+="  ·  Next: "+Str_Of(feed.next)
+            items.Push({id:"feed:"+feed.key,title:feed.name,detail:detail,number:station.number,logo:feed.logo,action:"Play"})
         end for
-        if items.Count()=0 and status="" then status="No match yet. Search by call sign, network or city."
+        if items.Count()=0 and status="" then status="No matching stream in your enabled Live TV sources."
     end if
     if state.loading and Bool_Of(state.discovery,false) then items=[]
     m.sheet.visible=false : m.sheetHandler=""
@@ -263,12 +253,8 @@ sub onLocalChosen(event as object)
         RoosterLocalLoad("",true)
     else if choice="back"
         Local_Back()
-    else if choice="search"
-        showKeyboard("localSearch","Search all my channels",state.query,{})
-    else if choice="clear"
-        Local_StopDiscovery()
-        state.query="" : state.search=[] : state.focus="search" : state.phase="" : state.status=""
-        Local_Show()
+    else if choice="guide"
+        m.localView.visible=false : m.area="page" : showPage("live")
     else if Left(choice,8)="station:"
         if state.loading then return
         index=ToInt(Mid(choice,9),-1)
@@ -277,7 +263,7 @@ sub onLocalChosen(event as object)
         if state.counts[index]=1
             Local_Play(state.matches[index][0].key)
         else
-            state.selected=index : state.query="" : state.search=[] : state.focus="" : state.status=""
+            state.selected=index : state.focus="" : state.status=""
             Local_Show()
         end if
     else if Left(choice,5)="feed:"
@@ -289,16 +275,11 @@ sub Local_Play(key as string)
     if not Local_Owned() then return
     hit=invalid
     if Bool_Of(m.local.discovery,false)
-        for each row in m.local.search
-            if row.key=key then hit=row
-        end for
-        if hit=invalid
-            for each rows in m.local.matches
-                for each row in rows
-                    if row.key=key then hit=row
-                end for
+        for each rows in m.local.matches
+            for each row in rows
+                if row.key=key then hit=row
             end for
-        end if
+        end for
     end if
     m.localReturn=true : m.localPlayed=false : m.localView.visible=false
     if type(hit)="roAssociativeArray" and type(hit.category)="roAssociativeArray"
@@ -313,7 +294,7 @@ sub Local_Back()
     if not Local_Owned() then return
     Local_StopDiscovery()
     if m.local.selected>=0
-        m.local.selected=-1 : m.local.query="" : m.local.search=[] : m.local.phase="" : m.local.status=""
+        m.local.selected=-1 : m.local.phase="" : m.local.status=""
         m.local.focus=m.local.stationFocus : Local_Show()
     else
         m.local.loading=false

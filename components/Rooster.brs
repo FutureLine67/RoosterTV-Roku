@@ -12,7 +12,7 @@
 function Rs_Integ() as object
     integ = St_Integrations()
     changed = false
-    if integ.nuvioUrl = "" then
+    if integ.nuvioUrl = "" or LCase(Str_Of(integ.nuvioUrl).Trim()) = "https://roostertv-api.nolanslab.cc" then
         integ.nuvioUrl = Config_NuvioServer()
         changed = true
     end if

@@ -6,6 +6,12 @@ sub execute()
     mode = m.top.mode
     p = m.top.params
     if p = invalid then p = {}
+    if mode = "favorites"
+        answer = Rs_FavoriteSync(Str_Of(p.rows))
+        answer.mode = "favorites"
+        m.top.result = answer
+        return
+    end if
     if mode="liveHistory"
         result=LiveHistory_Run(p)
         result.profile=p.profile : result.scope=p.scope

@@ -1458,17 +1458,6 @@ function Live_Keyboard(kind as string, text as string, data as dynamic) as boole
         if m.livePage<>invalid then m.livePage.command={action:"guideSearch",query:text}
         return true
     end if
-    if kind="localSearch"
-        if Local_Owned()
-            m.local.query=text.Trim() : m.local.search=[] : m.local.scan=0 : m.local.phase="search" : m.local.status="Searching..." : m.local.focus="search"
-            if Bool_Of(m.local.discovery,false)
-                if m.local.query<>"" then Local_StartDiscovery(m.local.query) else Local_StopDiscovery() : m.local.phase="" : m.local.status="" : Local_Show()
-            else
-                Local_Show() : m.localTimer.control="start"
-            end if
-        end if
-        return true
-    end if
     if kind = "liveLocalZip"
         pattern = CreateObject("roRegex", "^[0-9]{5}$", "")
         if pattern.IsMatch(text.Trim())

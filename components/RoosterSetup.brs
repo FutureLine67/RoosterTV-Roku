@@ -84,9 +84,160 @@ function Rs_LocalSyncParts() as object
     parts[Rs_SetupName("hidden_groups")] = Rs_WrapSet(Rs_MapKeys(Iptv_Store("HiddenGroups")))
     ' sports_mine is NOT written here. Rs_SportsSet owns that key: it is the only
     ' writer, so a follow change and a setup sync can never write it twice.
+
     ' Always-synced key: the same parental PIN as the Android TV and mobile apps.
     parts["parental_pin"] = Rs_WrapStr(Str_Of(Iptv_Prefs().pin))
     return parts
+end function
+
+' The access token subject scopes offline edits. The server still verifies the JWT
+' when they are replayed; decoding it here never grants authority.
+function Rs_FavoriteOwner() as string
+    token = Str_Of(Rs_Integ().nuvioAccess)
+    pieces = token.Split(".")
+    if pieces.Count() < 2 then return ""
+    encoded = pieces[1].Replace("-", "+").Replace("_", "/")
+    while Len(encoded) mod 4 <> 0
+        encoded = encoded + "="
+    end while
+    bytes = CreateObject("roByteArray")
+    bytes.FromBase64String(encoded)
+    payload = ParseJson(bytes.ToAsciiString())
+    if type(payload) <> "roAssociativeArray" then return ""
+    return Str_Of(payload.sub)
+end function
+
+function Rs_FavoriteAccountSource(key as string) as boolean
+    separator = Instr(1, key, ":")
+    if separator < 2 then return false
+    localSource = Left(key, separator - 1)
+    for each lst in Iptv_Lists()
+        if Str_Of(lst.id) = localSource and Str_Of(lst.acct) <> "" then return true
+    end for
+    return false
+end function
+
+function Rs_FavoriteQueue(key as string, favorite as boolean) as boolean
+    owner = Rs_FavoriteOwner()
+    if owner = "" or key = "" then return false
+    activeProfile = St_ActiveProfile()
+    profileUuid = Str_Of(activeProfile.uuid)
+    if profileUuid = "" then return false
+    if not Rs_FavoriteAccountSource(key) then return false
+    list = St_FavoriteQueueRead()
+    if type(list) <> "roArray" then return false
+    pid = Rs_ProfileIndex()
+    localProfileId = Str_Of(activeProfile.id)
+    nextList = []
+    for each edit in list
+        if type(edit) <> "roAssociativeArray" then return false
+        if not (Str_Of(edit.owner) = owner and Str_Of(edit.profileUuid) = profileUuid and Str_Of(edit.key) = key) then nextList.Push(edit)
+    end for
+    if nextList.Count() >= 5000 then return false
+    nextList.Push({ owner: owner, profile: pid, profileUuid: profileUuid, localProfileId: localProfileId, key: key, favorite: favorite, operationId: CreateObject("roDeviceInfo").GetRandomUUID() })
+    return St_FavoriteQueueWrite(nextList)
+end function
+
+' Apply the task's confirmed operations on the screen thread, alongside remote key
+' presses, so a new favorite edit cannot be lost by an older background result.
+function Rs_FavoriteApply(answer as object) as boolean
+    if type(answer) <> "roAssociativeArray" or not Bool_Of(answer.ok, false) then return false
+    owner = Rs_FavoriteOwner()
+    pid = Rs_ProfileIndex()
+    localId = St_ActiveProfile().id
+    profileUuid = Str_Of(St_ActiveProfile().uuid)
+    if owner = "" or owner <> Str_Of(answer.owner) or pid <> ToInt(answer.profile, 0) or localId <> Str_Of(answer.localProfileId) or profileUuid <> Str_Of(answer.profileUuid) then return false
+    remote = answer.remote
+    if type(remote) <> "roAssociativeArray" then return false
+    if not St_FavoriteMarkSynced(profileUuid) then return false
+    queue = St_FavoriteQueueRead()
+    if type(queue) <> "roArray" then return false
+    acked = {}
+    rebased = {}
+    if type(answer.ack) = "roArray"
+        for each id in answer.ack
+            acked[Str_Of(id)] = true
+        end for
+    end if
+    if type(answer.rebase) = "roArray"
+        for each id in answer.rebase
+            rebased[Str_Of(id)] = true
+        end for
+    end if
+    nextQueue = []
+    queueChanged = false
+    for each edit in queue
+        if type(edit) <> "roAssociativeArray" then return false
+        if Str_Of(edit.owner) = owner and Str_Of(edit.profileUuid) = profileUuid
+            id = Str_Of(edit.operationId)
+            if acked.DoesExist(id)
+                queueChanged = true
+            else
+                if rebased.DoesExist(id)
+                    edit.operationId = CreateObject("roDeviceInfo").GetRandomUUID()
+                    queueChanged = true
+                end if
+                nextQueue.Push(edit)
+            end if
+        else
+            nextQueue.Push(edit)
+        end if
+    end for
+    if queueChanged
+        if not St_FavoriteQueueWrite(nextQueue) then return false
+    end if
+    pending = {}
+    for each edit in nextQueue
+        if Str_Of(edit.owner) = owner and Str_Of(edit.profileUuid) = profileUuid then pending[Str_Of(edit.key)] = Bool_Of(edit.favorite, false)
+    end for
+    current = St_Get("iptvFavs_" + localId, [])
+    if type(current) <> "roArray" then current = []
+    if type(answer.legacy) = "roArray"
+        for each key in answer.legacy
+            key = Str_Of(key)
+            if key <> "" and not pending.DoesExist(key) and not remote.DoesExist(key)
+                for each saved in current
+                    if saved = key
+                        if Rs_FavoriteQueue(key, true) then pending[key] = true
+                        exit for
+                    end if
+                end for
+            end if
+        end for
+    end if
+    before = FormatJson(current)
+    kept = []
+    seen = {}
+    for each key in current
+        keep = true
+        if remote.DoesExist(key) then keep = Bool_Of(remote[key], false)
+        if pending.DoesExist(key) then keep = Bool_Of(pending[key], false)
+        if not seen.DoesExist(key) and keep
+            kept.Push(key)
+            seen[key] = true
+        end if
+    end for
+    for each key in remote
+        keep = Bool_Of(remote[key], false)
+        if pending.DoesExist(key) then keep = Bool_Of(pending[key], false)
+        if keep and not seen.DoesExist(key)
+            kept.Push(key)
+            seen[key] = true
+        end if
+    end for
+    for each key in pending
+        if Bool_Of(pending[key], false) and not seen.DoesExist(key)
+            kept.Push(key)
+            seen[key] = true
+        end if
+    end for
+    changed = FormatJson(kept) <> before
+    if changed
+        St_Set("iptvFavs_" + localId, kept)
+        if FormatJson(St_Get("iptvFavs_" + localId, [])) <> FormatJson(kept) then return false
+        Rs_SetupDirty()
+    end if
+    return changed
 end function
 
 ' Put the saved values into this device's stores.
@@ -95,7 +246,31 @@ sub Rs_ApplySyncParts(parts as object)
     favKey = Rs_SetupName("favorites")
     if parts.DoesExist(favKey) then
         list = Rs_UnwrapArray(parts[favKey])
-        if list <> invalid then St_Set("iptvFavs_" + pid, list)
+        profileUuid = Str_Of(St_ActiveProfile().uuid)
+        if list <> invalid and (profileUuid = "" or not St_FavoriteSynced(profileUuid))
+            owner = Rs_FavoriteOwner()
+            queue = St_FavoriteQueueRead()
+            applyFavorites = true
+            if owner <> "" and profileUuid <> "" and type(queue) <> "roArray" then applyFavorites = false
+            if applyFavorites and owner <> "" and profileUuid <> ""
+                for each edit in queue
+                    if type(edit) <> "roAssociativeArray"
+                        applyFavorites = false
+                        exit for
+                    end if
+                    if Str_Of(edit.owner) = owner and Str_Of(edit.profileUuid) = profileUuid
+                        key = Str_Of(edit.key)
+                        kept = []
+                        for each saved in list
+                            if saved <> key then kept.Push(saved)
+                        end for
+                        if Bool_Of(edit.favorite, false) then kept.Push(key)
+                        list = kept
+                    end if
+                end for
+            end if
+            if applyFavorites then St_Set("iptvFavs_" + pid, list)
+        end if
     end if
     hidKey = Rs_SetupName("hidden_channels")
     if parts.DoesExist(hidKey) then

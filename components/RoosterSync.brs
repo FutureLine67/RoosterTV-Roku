@@ -107,6 +107,7 @@ function Rs_SyncPlaylists(owner=invalid as dynamic) as object
                 if type(lst) = "roAssociativeArray" then
                     lst.name = Str_Of(p.name)
                     lst.on = Bool_Of(p.enabled, true)
+                    lst.favoriteSourceId = Str_Of(p.favoriteSourceId)
                     ' Account playlists belong to the account, so every profile sees
                     ' them. An owner from an older local profile hides them.
                     lst.owner = ""
@@ -117,7 +118,7 @@ function Rs_SyncPlaylists(owner=invalid as dynamic) as object
                 else
                     kind = LCase(Str_Of(p["type"]))
                     if kind <> "xtream" then kind = "m3u"
-                    lst = { id: "acct_" + acct, acct: acct, name: Str_Of(p.name), type: kind, url: "", server: "", user: "", pass: "", epg: "", on: Bool_Of(p.enabled, true), owner: "", shared: false, account: true }
+                    lst = { id: "acct_" + acct, acct: acct, name: Str_Of(p.name), type: kind, url: "", server: "", user: "", pass: "", epg: "", on: Bool_Of(p.enabled, true), owner: "", shared: false, account: true, favoriteSourceId: Str_Of(p.favoriteSourceId) }
                     Rs_ApplyPlaylistLogin(lst, creds, acct)
                     keep.Push(lst)
                     added = added + 1
