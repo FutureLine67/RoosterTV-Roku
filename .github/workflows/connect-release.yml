@@ -20,6 +20,8 @@ jobs:
         with:
           node-version: '24'
       - run: npm install --global brs@0.45.0
+      - run: npm install --global brighterscript@0.73.10
+      - run: bsc --no-project --files source/main.brs --create-package=false --copy-to-staging=false --diagnostic-level error
       - run: python3 -B tools/test_sources.py
       - run: python3 -B tools/test_preferences.py
       - run: python3 -B tools/test_errors.py
