@@ -135,6 +135,20 @@ sub init()
     StartOpen()
 end sub
 
+sub onPlaybackVideo()
+    if m.hosted then return
+    video = m.top.playbackVideo
+    if video = invalid then return
+    m.video = video
+    m.video.observeField("state", "onVideoState")
+    m.video.observeField("position", "onVideoPosition")
+end sub
+
+sub onPlayerClosed()
+    if m.top.playerClosed <> true or m.active = invalid then return
+    FinishActive("stopped", "ended")
+end sub
+
 ' ---- Hosted full-player session ------------------------------------------
 
 sub Host_Begin()
@@ -676,6 +690,9 @@ function OpenMedia(gen as integer, url as string, contentType as string, startMs
     if m.hosted
         return HostPlay(gen, url, contentType, startMs)
     end if
+    if m.top.playbackVideo <> invalid
+        return PlayInScene(gen, url, contentType, startMs)
+    end if
     ' Use RoosterTV's existing PlayerScreen when it is packaged. The exact
     ' redeemed stream is passed through; no local IPTV source is needed.
     if Connect_PlayerSceneName() <> ""
@@ -705,6 +722,28 @@ function OpenMedia(gen as integer, url as string, contentType as string, startMs
     m.uiLayer.visible = false
     m.video.control = "play"
     SendEvent(gen, "ready", "opening", Connect_Num(startMs, 0), false)
+    return { status: "applied", result: { sessionId: m.active.sessionId, itemId: m.active.itemId } }
+end function
+
+function PlayInScene(gen as integer, url as string, contentType as string, startMs as double) as object
+    if m.active = invalid or m.active.generation <> gen
+        return { status: "failed", error: { code: "STALE_STATE", message: "The item was replaced." } }
+    end if
+    print "CONNECT_DIAG PlayerScreen begin kind="; contentType; " startMs="; startMs
+    m.active.streamKind = contentType
+    m.active.startedAtMs = NowMs()
+    m.active.state = "opening"
+    m.active.pendingStartMs = startMs
+    m.active.startSeekApplied = false
+    m.active.positionMs = startMs
+    m.uiLayer.visible = false
+    m.top.playerCommand = {
+        type: "play", url: url, headers: HostHeaders(m.pendingHeaders),
+        format: StreamFormat(contentType, url), title: m.active.title,
+        artworkUrl: Str_Of(m.active.artworkUrl), startMs: startMs,
+        videoId: "connect:" + m.active.sessionId + ":" + m.active.itemId
+    }
+    SendEvent(gen, "ready", "opening", startMs, false)
     return { status: "applied", result: { sessionId: m.active.sessionId, itemId: m.active.itemId } }
 end function
 
@@ -994,6 +1033,7 @@ sub ClearPlayer()
     m.video.control = "stop"
     m.video.visible = false
     m.video.content = invalid
+    if m.top.playbackVideo <> invalid then m.top.playerCommand = { type: "clear" }
     m.uiLayer.visible = true
     m.overlayVisible = false
     m.infoVisible = false

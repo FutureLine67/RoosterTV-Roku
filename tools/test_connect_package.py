@@ -474,7 +474,10 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn("RenderHosted()", receiver)
         self.assertIn("m.top.overlayActive = true", receiver)
         self.assertIn("m.top.overlayActive = false", receiver)
-        self.assertNotIn("if m.hosted then return", receiver)
+        self.assertIn("return PlayInScene(gen, url, contentType, startMs)", receiver)
+        scene = (ROOT / "components/connect/ConnectScene.brs").read_text(encoding="utf-8")
+        self.assertIn('CreateObject("roSGNode", "PlayerScreen")', scene)
+        self.assertIn("m.receiver.playbackVideo = m.player.video", scene)
         self.assertNotIn("Host_NextAutoAllowed", receiver)
         # The full scene drops player focus and forwards keys while the overlay is shown.
         self.assertIn('recv.observeField("overlayActive", "onConnectOverlayChange")', main_scene)

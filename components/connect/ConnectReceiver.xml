@@ -8,6 +8,9 @@
         <field id="externalHint" type="boolean" alwaysNotify="true" onChange="onExternalHint" />
         <field id="deepLinkHint" type="boolean" alwaysNotify="true" onChange="onDeepLinkHint" />
         <field id="connectPlayback" type="assocarray" alwaysNotify="true" />
+        <field id="playbackVideo" type="node" onChange="onPlaybackVideo" />
+        <field id="playerCommand" type="assocarray" alwaysNotify="true" />
+        <field id="playerClosed" type="boolean" alwaysNotify="true" onChange="onPlayerClosed" />
         <field id="hostCommand" type="assocarray" alwaysNotify="true" />
         <field id="hostNotice" type="assocarray" alwaysNotify="true" onChange="onHostNotice" />
         <field id="exitToConnect" type="boolean" alwaysNotify="true" />
