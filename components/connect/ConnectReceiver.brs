@@ -108,6 +108,8 @@ sub init()
     m.pairCode = ""
     m.pairChallengeId = ""
     m.pairExpiresAt = 0
+    m.pendingPair = false
+    m.pairReopenAttempts = 0
     m.signIn = invalid
     m.nextSignInPollAt = 0
     m.active = invalid
@@ -1253,16 +1255,27 @@ end sub
 ' ---- Pairing and device view actions ------------------------------------
 
 sub StartPairing()
+    m.pairReopenAttempts = 0
     m.view = "pairing"
     m.focusIndex = 0
     m.statusLine = "Pair a guest"
     m.bodyText = "Ask the TV to make a new code."
     m.code.text = ""
     Render()
+    RequestPairCode()
+end sub
+
+sub RequestPairCode()
+    if m.session = invalid or Connect_Session() = invalid
+        m.pendingPair = true
+        StartOpen()
+        return
+    end if
     QueueSend("issueChallenge", {}, "issueChallenge")
 end sub
 
 sub CancelPairing(sendCancel as boolean)
+    m.pendingPair = false
     if sendCancel and m.session <> invalid then QueueSend("cancelChallenge", {}, "cancelChallenge")
     m.pairCode = ""
     m.pairChallengeId = ""
@@ -1652,10 +1665,11 @@ sub ActivateFocusedAction()
         Connect_ClearAccount()
         StartOpen()
     else if id = "refreshCode"
+        m.pairReopenAttempts = 0
         m.code.text = ""
         m.statusLine = "Getting a new code..."
         Render()
-        QueueSend("issueChallenge", {}, "issueChallenge")
+        RequestPairCode()
     else if id = "cancelPair"
         CancelPairing(true)
     else if id = "back"
@@ -1770,7 +1784,11 @@ sub Render()
         if m.pairExpiresAt > 0 then remaining = Int((m.pairExpiresAt - NowMs()) / 1000.0 + 0.999)
         if remaining < 0 then remaining = 0
         if m.pairCode = ""
-            m.body.text = "The TV is making a code. Keep this screen open."
+            if m.statusLine = "Can't make a code"
+                m.body.text = m.bodyText
+            else
+                m.body.text = "The TV is making a code. Keep this screen open."
+            end if
         else
             m.body.text = "Enter this code on the phone or remote. It works once and expires in " + remaining.ToStr() + " s. Refresh replaces the old code."
         end if
@@ -2049,7 +2067,10 @@ end sub
 ' ---- Send results --------------------------------------------------------
 
 sub HandleSendResult(tag as string, result as object, params as object)
-    if type(result) <> "roAssociativeArray" then return
+    if type(result) <> "roAssociativeArray"
+        if tag <> "issueChallenge" then return
+        result = { ok: false, result: invalid, error: { code: "UNAVAILABLE", message: "The TV did not receive a code from the service." } }
+    end if
     ok = result.ok = true
     res = result.result
     if tag = "open"
@@ -2071,9 +2092,21 @@ sub HandleSendResult(tag as string, result as object, params as object)
             m.focusIndex = 0
             m.hintText = ""
         else
+            errorCode = ""
+            if type(result.error) = "roAssociativeArray" then errorCode = Str_Of(result.error.code)
+            if errorCode = "AUTH_REQUIRED" and m.pairReopenAttempts = 0
+                m.pairReopenAttempts = 1
+                m.pendingPair = true
+                m.session = invalid
+                Connect_ForgetSession()
+                StartOpen()
+                return
+            end if
             m.view = "pairing"
             m.pairCode = ""
             m.pairExpiresAt = 0
+            m.statusLine = "Can't make a code"
+            m.bodyText = Connect_Message(result) + " Select New code to retry."
             m.hintText = Connect_Message(result)
         end if
         Render()
@@ -2278,8 +2311,19 @@ sub HandleOpenResult(result as object)
         m.focusIndex = 0
         Render()
         StartPoll()
+        if m.pendingPair
+            m.pendingPair = false
+            m.view = "pairing"
+            m.focusIndex = 0
+            m.statusLine = "Pair a guest"
+            m.bodyText = "Ask the TV to make a new code."
+            m.code.text = ""
+            Render()
+            QueueSend("issueChallenge", {}, "issueChallenge")
+        end if
         return
     end if
+    m.pendingPair = false
     m.view = "idle"
     m.focusIndex = 0
     m.statusLine = "Can't connect"

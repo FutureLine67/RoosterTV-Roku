@@ -315,6 +315,22 @@ class ConnectPackageTests(unittest.TestCase):
         signin = receiver[receiver.index('if tag = "signInPoll"'):receiver.index('if tag = "event"')]
         self.assertIn("m.anonymousOnly = false", signin)
 
+    def test_guest_code_reopens_missing_session_and_reports_failure(self):
+        receiver = read("components/connect/ConnectReceiver.brs")
+        request = receiver[receiver.index("sub RequestPairCode()"):receiver.index("sub CancelPairing")]
+        self.assertIn("if m.session = invalid or Connect_Session() = invalid", request)
+        self.assertIn("m.pendingPair = true", request)
+        self.assertIn("StartOpen()", request)
+        self.assertIn('QueueSend("issueChallenge", {}, "issueChallenge")', request)
+        opened = receiver[receiver.index("sub HandleOpenResult"):receiver.index("' ---- Sign-in helpers")]
+        self.assertIn("if m.pendingPair", opened)
+        self.assertIn('QueueSend("issueChallenge", {}, "issueChallenge")', opened)
+        self.assertIn("m.pendingPair = false", opened)
+        challenge = receiver[receiver.index('if tag = "issueChallenge"'):receiver.index('if tag = "advance"')]
+        self.assertIn('errorCode = "AUTH_REQUIRED" and m.pairReopenAttempts = 0', challenge)
+        self.assertIn('m.statusLine = "Can\'t make a code"', challenge)
+        self.assertIn('m.bodyText = Connect_Message(result)', challenge)
+
     def test_connect_files_have_balanced_routines_and_valid_xml(self):
         import re
         import xml.etree.ElementTree as ET
