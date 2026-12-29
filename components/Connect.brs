@@ -627,7 +627,7 @@ function Connect_CleanTitle(value as dynamic) as string
     return Left(out.Trim(), 120)
 end function
 
-function Connect_ValidateExactMapping(key as string, entry as dynamic, nowMs as double) as object
+function Connect_ValidateExactMapping(key as string, entry as dynamic, atMs as double) as object
     if not Connect_ValidContentKey(key) or type(entry) <> "roAssociativeArray" then return { ok: false }
     allowed = { url: true, contentType: true, title: true, expiresAtMs: true }
     for each field in entry
@@ -644,18 +644,18 @@ function Connect_ValidateExactMapping(key as string, entry as dynamic, nowMs as 
     end if
     if entry.DoesExist("expiresAtMs") and entry.expiresAtMs <> invalid
         expiresAtMs = Connect_Num(entry.expiresAtMs, 0)
-        if expiresAtMs <= 0 or expiresAtMs <= nowMs then return { ok: false }
+        if expiresAtMs <= 0 or expiresAtMs <= atMs then return { ok: false }
     end if
     return { ok: true, url: url, contentType: contentType, title: Connect_CleanTitle(entry.title) }
 end function
 
-function Connect_ValidExactTable(raw as dynamic, nowMs as double) as object
+function Connect_ValidExactTable(raw as dynamic, atMs as double) as object
     table = {}
     count = 0
     if type(raw) = "roAssociativeArray"
         for each key in raw
             if count < 500
-                checked = Connect_ValidateExactMapping(Str_Of(key), raw[key], nowMs)
+                checked = Connect_ValidateExactMapping(Str_Of(key), raw[key], atMs)
                 if checked.ok
                     table[Str_Of(key)] = checked
                     count = count + 1
@@ -676,7 +676,7 @@ function Connect_ValidExactTable(raw as dynamic, nowMs as double) as object
                     seen[key] = true
                     entry = { url: item.url, contentType: item.contentType, title: item.title }
                     if item.DoesExist("expiresAtMs") then entry.expiresAtMs = item.expiresAtMs
-                    checked = Connect_ValidateExactMapping(key, entry, nowMs)
+                    checked = Connect_ValidateExactMapping(key, entry, atMs)
                     if checked.ok
                         table[key] = checked
                         count = count + 1

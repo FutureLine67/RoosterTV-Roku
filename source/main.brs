@@ -65,6 +65,7 @@ sub Main(args as dynamic)
         scene.observeField("exitApp", port)
         if mode = "full" then scene.observeField("returnToConnect", port)
         screen.Show()
+        if mode = "connect" then scene.setFocus(true)
 
         if mode = "full"
             ' Connect-only builds only open the player scene for Connect playback,

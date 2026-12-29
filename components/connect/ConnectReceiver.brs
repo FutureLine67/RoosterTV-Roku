@@ -43,6 +43,16 @@ sub init()
     m.handoffIndicator = m.top.findNode("handoffIndicator")
     m.handoffBadge = m.top.findNode("handoffBadge")
     m.handoffText = m.top.findNode("handoffText")
+    m.actionList = m.top.findNode("actionList")
+    m.actionRows = []
+    m.actionBackgrounds = []
+    m.actionTexts = []
+    for i = 0 to 4
+        suffix = i.ToStr()
+        m.actionRows.Push(m.top.findNode("actionRow" + suffix))
+        m.actionBackgrounds.Push(m.top.findNode("actionBg" + suffix))
+        m.actionTexts.Push(m.top.findNode("actionText" + suffix))
+    end for
     m.focusLabel = m.top.findNode("focusLabel")
     m.hint = m.top.findNode("hint")
     m.promptPanel = m.top.findNode("promptPanel")
@@ -524,7 +534,7 @@ function CmdNavigation(action as string) as object
         return { status: "applied", result: { handled: true } }
     end if
     if (action = "up" or action = "down" or action = "left" or action = "right") and m.prompts.Count() = 0
-        MoveFocus(action)
+        if action = "up" or action = "left" then MoveFocus(-1) else MoveFocus(1)
         return { status: "applied", result: { handled: true } }
     end if
     if action = "back" and m.prompts.Count() = 0
@@ -1684,6 +1694,7 @@ sub Render()
     end if
     if m.upNextPanel <> invalid then m.upNextPanel.visible = false
     if m.view = "player"
+        m.actionList.visible = false
         m.uiLayer.visible = m.overlayVisible or m.prompts.Count() > 0 or (m.active <> invalid and m.active.nextOffered)
         if m.active = invalid then return
         m.bg.visible = false
@@ -1715,7 +1726,7 @@ sub Render()
     end if
     m.video.visible = m.active <> invalid
     m.nowCard.visible = false
-    m.focusLabel.translation = [120, 760]
+    m.actionList.visible = true
     m.uiLayer.visible = true
     m.bg.visible = true
     m.brandMark.visible = true
@@ -1725,7 +1736,7 @@ sub Render()
     m.status.visible = true
     m.body.visible = true
     m.code.visible = false
-    m.focusLabel.visible = true
+    m.focusLabel.visible = false
     m.hint.visible = true
     m.promptPanel.visible = false
     RebuildActions()
@@ -1791,30 +1802,40 @@ sub Render()
         end if
     end if
     if m.lowMemory then m.body.maxLines = 3
-    if m.actions.Count() > 0
-        labels = []
-        for i = 0 to m.actions.Count() - 1
-            prefix = "   "
-            if i = m.focusIndex then prefix = ">  "
-            labels.Push(prefix + Str_Of(m.actions[i].label))
-        end for
-        m.focusLabel.text = JoinLines(labels)
-    else
-        m.focusLabel.text = ""
-    end if
-    m.hint.text = m.hintText
+    RenderActionButtons()
+    m.hint.text = "Up/Down: choose     OK: select     Back: return"
+    if m.hintText <> "" then m.hint.text = m.hintText + "     " + m.hint.text
     if m.prompts.Count() > 0 then RenderPrompt()
+end sub
+
+sub RenderActionButtons()
+    for i = 0 to 4
+        row = m.actionRows[i]
+        row.visible = i < m.actions.Count()
+        if row.visible
+            selected = i = m.focusIndex
+            m.actionTexts[i].text = Str_Of(m.actions[i].label)
+            if selected
+                m.actionBackgrounds[i].color = "0xF2F4F7FF"
+                m.actionTexts[i].color = "0x0B0D10FF"
+            else
+                m.actionBackgrounds[i].color = "0x191D23FF"
+                m.actionTexts[i].color = "0xF2F4F7FF"
+            end if
+        end if
+    end for
 end sub
 
 sub RenderHandoffIndicator()
     if m.handoffIndicator = invalid then return
-    m.handoffIndicator.visible = not m.shuttingDown
+    m.handoffIndicator.visible = m.active <> invalid and not m.shuttingDown
+    if not m.handoffIndicator.visible then return
     if m.session = invalid
         m.handoffBadge.color = "0x404650EC"
-        m.handoffText.text = "Rooster TV Connect · Connecting"
+        m.handoffText.text = "Playback reconnecting"
     else
         m.handoffBadge.color = "0xB35600EC"
-        m.handoffText.text = "Rooster TV Connect · Handoff on"
+        m.handoffText.text = "Phone playback"
     end if
 end sub
 
@@ -1921,6 +1942,7 @@ end function
 ' remote keys to this receiver while overlayActive is true.
 sub RenderHosted()
     if m.nowCard <> invalid then m.nowCard.visible = false
+    m.actionList.visible = false
     if m.upNextPanel <> invalid then m.upNextPanel.visible = false
     m.promptPanel.visible = false
     showOverlay = m.prompts.Count() > 0 or (m.active <> invalid and m.active.nextOffered)

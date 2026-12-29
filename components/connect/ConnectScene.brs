@@ -13,6 +13,7 @@ sub init()
         m.receiver.id = "connectReceiver"
         m.top.appendChild(m.receiver)
         m.receiver.observeField("openFullRequested", "onOpenFull")
+        m.top.setFocus(true)
     else
         errorLabel = m.top.findNode("startupError")
         if errorLabel <> invalid then errorLabel.visible = true

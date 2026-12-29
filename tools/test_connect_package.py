@@ -140,6 +140,14 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('<Poster id="nowArtwork"', read("components/connect/ConnectReceiver.xml"))
         self.assertNotIn('<Image ', read("components/connect/ConnectReceiver.xml"))
         self.assertIn('id="startupError"', read("components/connect/ConnectScene.xml"))
+        self.assertIn('m.top.setFocus(true)', read("components/connect/ConnectScene.brs"))
+        self.assertIn('if mode = "connect" then scene.setFocus(true)', main)
+        self.assertIn('id="actionList"', read("components/connect/ConnectReceiver.xml"))
+        for index in range(5):
+            self.assertIn(f'id="actionRow{index}"', read("components/connect/ConnectReceiver.xml"))
+        self.assertIn('sub RenderActionButtons()', receiver)
+        self.assertIn('m.handoffIndicator.visible = m.active <> invalid', receiver)
+        self.assertNotIn('MoveFocus(action)', receiver)
         actions = receiver[receiver.index("sub RebuildActions()"):receiver.index("sub ActivateFocusedAction()")]
         idle = actions[actions.index('else if m.view = "idle"'):actions.index('else if m.view = "pairing"')]
         self.assertNotIn('id: "full"', idle)
