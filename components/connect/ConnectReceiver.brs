@@ -391,6 +391,13 @@ sub onTick()
         StartPairing()
     end if
     if m.session <> invalid then StartPoll()
+    if m.active <> invalid and not m.hosted and not m.active.watchConfirmed
+        if m.active.state = "opening" or m.active.state = "buffering"
+            if now - m.active.startedAtMs >= 45000
+                FailMedia(m.active.generation, "The stream did not start within 45 seconds.")
+            end if
+        end if
+    end if
     CheckMediaRefresh()
     UpdateNextCountdown()
 end sub
@@ -666,16 +673,22 @@ function OpenMedia(gen as integer, url as string, contentType as string, startMs
     if m.hosted
         return HostPlay(gen, url, contentType, startMs)
     end if
-    ' Both products play Connect items in the full Nuvio player. Connect-only
-    ' has the player scene but no full-app entry.
-    if Connect_PlayerSceneName() <> ""
-        return HandoffToFull(gen, url, contentType, startMs)
-    end if
+    ' Connect already has a Video node and the exact authorized stream URL.
+    ' Play it here so a scene switch and a local IPTV source are unnecessary.
+    print "CONNECT_DIAG direct player begin kind="; contentType; " startMs="; startMs
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     content.title = m.active.title
-    content.streamFormat = StreamFormat(contentType)
+    content.streamFormat = StreamFormat(contentType, url)
+    headers = HostHeaders(m.pendingHeaders)
+    if headers.Count() > 0 then content.HttpHeaders = headers
+    content.HttpSendClientCertificates = true
+    content.HttpCertificatesFile = "common:/certs/ca-bundle.crt"
+    if startMs > 0 then content.PlayStart = Int(startMs / 1000)
     m.active.streamKind = contentType
+    m.video.control = "stop"
+    m.video.EnableCookies()
+    m.video.SetCertificatesFile("common:/certs/ca-bundle.crt")
     m.video.content = content
     m.active.startedAtMs = NowMs()
     m.active.state = "opening"
@@ -755,12 +768,19 @@ function HostHeaders(raw as dynamic) as object
     return out
 end function
 
-function StreamFormat(contentType as string) as string
+function StreamFormat(contentType as string, url as string) as string
     ct = LCase(contentType)
     if Instr(1, ct, "mpegurl") > 0 or Instr(1, ct, "hls") > 0 then return "hls"
-    if Instr(1, ct, "mp4") > 0 or ct = "file" then return "mp4"
+    if Instr(1, ct, "dash") > 0 then return "dash"
     if Instr(1, ct, "matroska") > 0 or Instr(1, ct, "mkv") > 0 then return "mkv"
-    return "hls"
+    if Instr(1, ct, "mp4") > 0 then return "mp4"
+    path = LCase(url)
+    queryAt = Instr(1, path, "?")
+    if queryAt > 0 then path = Left(path, queryAt - 1)
+    if Right(path, 5) = ".m3u8" then return "hls"
+    if Right(path, 4) = ".mpd" then return "dash"
+    if Right(path, 4) = ".mkv" then return "mkv"
+    return "mp4"
 end function
 
 sub FailMedia(gen as integer, message as string)

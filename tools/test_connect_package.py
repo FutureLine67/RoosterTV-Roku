@@ -403,9 +403,10 @@ class ConnectPackageTests(unittest.TestCase):
         main = read("source/main.brs")
         main_scene = read("components/MainScene.brs")
         playback = read("components/Playback.brs")
-        # Both products hand Connect playback to the full Nuvio player.
-        self.assertIn('if Connect_PlayerSceneName() <> ""', receiver)
-        self.assertIn("return HandoffToFull(gen, url, contentType, startMs)", receiver)
+        # Connect uses its own native Video node for a handed-off stream.
+        self.assertIn('print "CONNECT_DIAG direct player begin', receiver)
+        self.assertIn('if headers.Count() > 0 then content.HttpHeaders = headers', receiver)
+        self.assertIn('m.video.control = "play"', receiver)
         connect = read("components/Connect.brs")
         self.assertIn("function Connect_PlayerSceneName() as string", connect)
         self.assertIn('connect_player_scene', connect)
