@@ -32,9 +32,10 @@ CONNECT_ONLY_MANIFEST = [
     "connect_full_scene=MainScene",
     "connect_full_fallback=MainSceneBase",
     "connect_full_label=Open full Rooster TV",
+    "public_store=1",
 ]
 
-FULL_MANIFEST = CONNECT_ONLY_MANIFEST + ["connect_artifact=legacy-full-name"]
+FULL_MANIFEST = [line for line in CONNECT_ONLY_MANIFEST if not line.startswith("public_store=")] + ["public_store=0"]
 
 REQUIRED_CONNECT = [
     "manifest",
@@ -128,6 +129,8 @@ def check_connect_only(files, manifest_text):
     keys = manifest_keys(manifest_text)
     if keys.get("connect_product") != "full":
         ok = fail("Connect manifest must enable intentional full-app entry")
+    if keys.get("public_store") != "1":
+        ok = fail("restricted Connect manifest must limit add-on resources")
     if keys.get("connect_player_scene") != "MainScene":
         ok = fail("connect-only manifest connect_player_scene is not MainScene")
     if keys.get("connect_full_scene") != "MainScene" or keys.get("connect_full_label") != "Open full Rooster TV":
@@ -143,6 +146,8 @@ def check_full(files, manifest_text):
     keys = manifest_keys(manifest_text)
     if keys.get("connect_product") != "full":
         ok = fail("combined manifest connect_product is not full")
+    if keys.get("public_store") != "0":
+        ok = fail("unrestricted Connect manifest must allow all add-on resources")
     if keys.get("connect_full_scene") != "MainScene":
         ok = fail("combined manifest connect_full_scene is not MainScene")
     if keys.get("connect_full_label") != "Open full Rooster TV":

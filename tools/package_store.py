@@ -67,7 +67,7 @@ def transform(source, output, strict):
             if name.startswith("web/"):
                 continue
             data = original.read(name)
-            if name.endswith(".brs"):
+            if name.endswith(".brs") and strict:
                 text = strip_operations(data.decode("utf-8-sig"))
                 if name == "components/tasks/ServerTask.brs":
                     text = pattern.sub(lambda m: 'sub serve()\n    m.top.status = "disabled"\nend sub'
@@ -97,6 +97,7 @@ def transform(source, output, strict):
             elif name.startswith("web/") and name.endswith(".html"):
                 data = b'<!doctype html><title>RoosterTV</title><p>Manage your sources in TV Settings.</p>'
             elif name == "manifest":
+                data = re.sub(br"(?m)^public_store=[^\r\n]*", b"public_store=1", data)
                 if b"public_store=" not in data:
                     data += b"\npublic_store=1\n"
             target.writestr(name, data)
@@ -110,7 +111,7 @@ def transform(source, output, strict):
         for name in package.namelist():
             if name.endswith(".brs"):
                 text = package.read(name).decode("utf8")
-                for match in pattern.finditer(text):
+                for match in (pattern.finditer(text) if strict else []):
                     key = match.group(2)
                     if key in RETURNS:
                         assert match.group().splitlines()[1].strip() == RETURNS[key], (name, key)

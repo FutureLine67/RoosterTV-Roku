@@ -17,6 +17,7 @@ function Addon_RequiresExtra(cat as object) as boolean
 end function
 
 function Addon_Supports(manifest as object, resource as string, kind as string, id as string) as boolean
+    if not Addon_AllowedResource(resource) then return false
     if type(manifest.resources) <> "roArray" then return false
     found = false
     types = manifest.types
@@ -53,7 +54,15 @@ function Addon_Supports(manifest as object, resource as string, kind as string, 
 end function
 
 function Addon_ResourceUrl(base as string, resource as string, kind as string, id as string) as string
+    if not Addon_AllowedResource(resource) then return ""
     return Addon_Url(base, "/" + resource + "/" + kind.EncodeUriComponent() + "/" + id.EncodeUriComponent() + ".json")
+end function
+
+function Addon_AllowedResource(resource as string) as boolean
+    info = CreateObject("roAppInfo")
+    if info = invalid or Str_Of(info.GetValue("public_store")) <> "1" then return true
+    name = LCase(resource)
+    return name = "catalog" or name = "meta" or name = "subtitles"
 end function
 
 function Addon_Url(base as string, path as string) as string

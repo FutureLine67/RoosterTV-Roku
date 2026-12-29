@@ -39,6 +39,8 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('field = "fullconnectplayback"', main)
         self.assertIn('msg = wait(250, port)', main)
         self.assertIn('if msg = invalid and mode = "connect" then pendingSwitch = scene.openFullRequested = true', main)
+        self.assertIn('flag = pendingSwitch', main)
+        self.assertIn('type(value) = "Boolean"', main)
 
     def test_connect_only_ships_full_player_and_receiver(self):
         files = package_connect.connect_only_files()
@@ -76,6 +78,7 @@ class ConnectPackageTests(unittest.TestCase):
                 names = set(archive.namelist())
                 manifest = archive.read("manifest").decode("utf-8")
                 self.assertIn("connect_product=full", manifest)
+                self.assertIn("public_store=1", manifest)
                 self.assertIn("title=Rooster TV Connect", manifest)
                 self.assertIn("subtitle=Connect a phone or remote to this Roku", manifest)
                 self.assertEqual(sum(line.startswith("title=") for line in manifest.splitlines()), 1)
@@ -93,6 +96,7 @@ class ConnectPackageTests(unittest.TestCase):
                 names = set(archive.namelist())
                 manifest = archive.read("manifest").decode("utf-8")
                 self.assertIn("connect_product=full", manifest)
+                self.assertIn("public_store=0", manifest)
                 self.assertIn("connect_full_scene=MainScene", manifest)
                 self.assertIn("connect_full_label=Open full Rooster TV", manifest)
                 self.assertIn("components/MainScene.brs", names)
@@ -126,6 +130,9 @@ class ConnectPackageTests(unittest.TestCase):
             self.assertTrue(any(line.startswith("function St_Addons") for line in package_store.strip_operations("function St_Addons() as object\n    return m.addons\nend function\n").splitlines()))
 
     def test_receiver_contract_and_local_approval_guards(self):
+        addon = read("components/Addon.brs")
+        self.assertIn('name = "catalog" or name = "meta" or name = "subtitles"', addon)
+        self.assertIn('if not Addon_AllowedResource(resource) then return false', addon)
         connect = read("components/Connect.brs")
         for endpoint in ["receivers/open", "receivers/heartbeat", "receivers/close", "challenges", "challenges/cancel", "inbox/wait", "inbox/ack", "decisions", "media/redeem", "media/refresh", "events", "sessions/end", "sessions/advance", "access/revoke"]:
             self.assertIn(endpoint, connect)

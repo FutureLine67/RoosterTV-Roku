@@ -129,9 +129,9 @@ sub Main(args as dynamic)
                     field = LCase(Main_Str(msg.getField()))
                     value = msg.getData()
                 end if
-                flag = false
-                if type(value) = "roBoolean" then flag = value
-                if mode = "connect" then print "CONNECT_DIAG main node field="; field
+                flag = pendingSwitch
+                if type(value) = "Boolean" or type(value) = "roBoolean" then flag = value = true
+                if mode = "connect" then print "CONNECT_DIAG main node field="; field; " flag="; flag
                 if field = "exitapp" and flag
                     if mode = "connect" then scene.shutdown = true
                     screen.Close()
