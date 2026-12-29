@@ -1835,6 +1835,9 @@ sub RenderActionButtons()
             if Str_Of(action.id) = "pair"
                 m.actionBackgrounds[i].color = "0xFFD2A3FF"
                 m.actionTexts[i].color = "0x241405FF"
+            else if Str_Of(action.id) = "signin"
+                m.actionBackgrounds[i].color = "0xB35600FF"
+                m.actionTexts[i].color = "0xFFFFFFFF"
             else
                 m.actionBackgrounds[i].color = "0x191D23FF"
                 m.actionTexts[i].color = "0xF2F4F7FF"

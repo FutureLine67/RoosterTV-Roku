@@ -148,6 +148,7 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('sub RenderActionButtons()', receiver)
         self.assertIn('m.actionRings[i].visible = selected', receiver)
         self.assertIn('m.actionBackgrounds[i].color = "0xFFD2A3FF"', receiver)
+        self.assertIn('m.actionBackgrounds[i].color = "0xB35600FF"', receiver)
         self.assertIn('id="signInQr"', read("components/connect/ConnectReceiver.xml"))
         self.assertIn('m.signInQr.uri = Net_QrUri(loginUrl)', receiver)
         self.assertIn('https://roostertv.app/link', receiver)
