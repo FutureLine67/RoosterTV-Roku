@@ -892,7 +892,11 @@ sub RetryWithRefreshedUrl(gen as integer)
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     content.title = m.active.title
-    content.streamFormat = StreamFormat(Str_Of(m.active.streamKind))
+    content.streamFormat = StreamFormat(Str_Of(m.active.streamKind), url)
+    headers = HostHeaders(m.pendingHeaders)
+    if headers.Count() > 0 then content.HttpHeaders = headers
+    content.HttpSendClientCertificates = true
+    content.HttpCertificatesFile = "common:/certs/ca-bundle.crt"
     m.video.content = content
     m.video.visible = true
     m.video.control = "play"
