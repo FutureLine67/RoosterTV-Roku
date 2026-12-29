@@ -348,6 +348,19 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('"Roku - " + detail', name)
         self.assertIn("name: Connect_ReceiverName()", connect)
 
+    def test_account_handoff_keeps_scoped_media_headers_and_bounds_opening(self):
+        receiver = read("components/connect/ConnectReceiver.brs")
+        headers = receiver[receiver.index("function HostHeaders"):receiver.index("function StreamFormat")]
+        for name in ["authorization", "referer", "user-agent", "x-"]:
+            self.assertIn(name, headers)
+        self.assertIn("out.Count() >= 8", headers)
+        playback = read("components/Playback.brs")
+        stall = playback[playback.index("sub onStallTimer()"):playback.index("sub Watched_Finish()")]
+        self.assertIn("m.ctx.launchedAt.TotalMilliseconds() >= 45000", stall)
+        self.assertIn('Play_Fail(0, "The TV could not open this stream within 45 seconds.")', stall)
+        self.assertIn('hostNotice = { type: "playerError", state: "error", message: text }', playback)
+        self.assertIn('message = Str_Of(notice.message)', receiver)
+
     def test_connect_files_have_balanced_routines_and_valid_xml(self):
         import re
         import xml.etree.ElementTree as ET
@@ -398,7 +411,7 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('m.top.hostCommand = {', receiver)
         self.assertIn("m.top.exitToConnect = true", receiver)
         self.assertIn("sub onHostNotice()", receiver)
-        self.assertIn('blocked = { authorization: true, "proxy-authorization": true, cookie: true, "set-cookie": true }', receiver)
+        self.assertIn('allowed = key = "authorization" or key = "referer" or key = "user-agent" or Left(key, 2) = "x-"', receiver)
         for field in ["connectPlayback", "hostCommand", "hostNotice", "exitToConnect", "overlayActive"]:
             self.assertIn('id="%s"' % field, receiver_xml)
         self.assertIn('id="fullConnectPlayback"', scene_xml)

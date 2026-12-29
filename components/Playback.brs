@@ -2188,7 +2188,12 @@ sub onStallTimer()
     video = m.playerVideo
     if video.position >= 1 then return
     state = video.state
+    if state = "playing" then return
     if state = "error" or state = "finished" then return
+    if Bool_Of(m.connectMode, false) and m.ctx.launchedAt <> invalid and m.ctx.launchedAt.TotalMilliseconds() >= 45000
+        Play_Fail(0, "The TV could not open this stream within 45 seconds.")
+        return
+    end if
     if state = "buffering"
         pct = -1
         info = video.bufferingStatus
@@ -2394,7 +2399,7 @@ end sub
 
 sub Play_Fail(position as integer, text as string, allowDebridSkip = false as boolean)
     if Bool_Of(m.connectMode, false) and not Bool_Of(m.connectClearing, false)
-        if m.connectReceiver <> invalid then m.connectReceiver.hostNotice = { type: "playerError", state: "error" }
+        if m.connectReceiver <> invalid then m.connectReceiver.hostNotice = { type: "playerError", state: "error", message: text }
         return
     end if
     if Failover_Next(position, allowDebridSkip) then return

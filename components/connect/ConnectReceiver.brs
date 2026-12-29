@@ -184,7 +184,9 @@ sub onHostNotice()
     if type(notice) <> "roAssociativeArray" then return
     if Str_Of(notice.type) = "playerError"
         if m.active = invalid then return
-        FailMedia(m.active.generation, "Playback stopped with a stream error.")
+        message = Str_Of(notice.message)
+        if message = "" then message = "Playback stopped with a stream error."
+        FailMedia(m.active.generation, message)
         return
     end if
     if Str_Of(notice.type) = "playerClosed"
@@ -732,14 +734,17 @@ end function
 function HostHeaders(raw as dynamic) as object
     out = []
     if type(raw) <> "roAssociativeArray" then return out
-    blocked = { authorization: true, "proxy-authorization": true, cookie: true, "set-cookie": true }
     for each name in raw.Keys()
         key = LCase(Str_Of(name).Trim())
         value = Str_Of(raw[name]).Trim()
-        if key <> "" and value <> "" and Len(key) <= 80 and Len(value) <= 2048 and not blocked.DoesExist(key)
+        ' The Connect service has already scoped these media headers to this
+        ' account handoff. Dropping Authorization or Referer breaks protected
+        ' streams that play on the phone.
+        allowed = key = "authorization" or key = "referer" or key = "user-agent" or Left(key, 2) = "x-"
+        if allowed and value <> "" and Len(key) <= 80 and Len(value) <= 2048
             if Instr(1, key, Chr(10)) = 0 and Instr(1, key, Chr(13)) = 0 and Instr(1, value, Chr(10)) = 0 and Instr(1, value, Chr(13)) = 0
                 out.Push(Str_Of(name).Trim() + ": " + value)
-                if out.Count() >= 16 then exit for
+                if out.Count() >= 8 then exit for
             end if
         end if
     end for
