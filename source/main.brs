@@ -71,6 +71,7 @@ sub Main(args as dynamic)
         end if
         if scene = invalid then return
         scene.observeField("exitApp", port)
+        if mode = "connect" then scene.observeField("openFullRequested", port)
         if mode = "full" then scene.observeField("returnToConnect", port)
         screen.Show()
         if mode = "connect" then scene.setFocus(true)

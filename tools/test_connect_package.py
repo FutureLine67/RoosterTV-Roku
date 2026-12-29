@@ -22,6 +22,11 @@ def read(rel):
 
 
 class ConnectPackageTests(unittest.TestCase):
+    def test_native_handoff_event_reaches_main_loop(self):
+        main = read("source/main.brs")
+        self.assertIn('scene.observeField("openFullRequested", port)', main)
+        self.assertIn('field = "openFullRequested" and mode = "connect"', main)
+
     def test_connect_only_ships_full_player_and_receiver(self):
         files = package_connect.connect_only_files()
         self.assertIn("source/main.brs", files)
