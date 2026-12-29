@@ -34,7 +34,11 @@ class ConnectPackageTests(unittest.TestCase):
     def test_native_handoff_event_reaches_main_loop(self):
         main = read("source/main.brs")
         self.assertIn('scene.observeField("openFullRequested", port)', main)
-        self.assertIn('field = "openFullRequested" and mode = "connect"', main)
+        self.assertIn('scene.observeField("fullConnectPlayback", port)', main)
+        self.assertIn('field = LCase(Main_Str(msg.getField()))', main)
+        self.assertIn('field = "fullconnectplayback"', main)
+        self.assertIn('msg = wait(250, port)', main)
+        self.assertIn('if msg = invalid and mode = "connect" then pendingSwitch = scene.openFullRequested = true', main)
 
     def test_connect_only_ships_full_player_and_receiver(self):
         files = package_connect.connect_only_files()
@@ -412,7 +416,8 @@ class ConnectPackageTests(unittest.TestCase):
         main = read("source/main.brs")
         main_scene = read("components/MainScene.brs")
         playback = read("components/Playback.brs")
-        # Connect uses its own native Video node for a handed-off stream.
+        # Packaged builds hand the authorized stream to RoosterTV PlayerScreen.
+        self.assertIn('return HandoffToFull(gen, url, contentType, startMs)', receiver)
         self.assertIn('print "CONNECT_DIAG direct player begin', receiver)
         self.assertIn('if headers.Count() > 0 then content.HttpHeaders = headers', receiver)
         self.assertIn('m.video.control = "play"', receiver)
@@ -482,7 +487,7 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('if Connect_OnlyBuild() and m.connectReq = invalid', main_scene)
         self.assertIn("playerScene", main)
         self.assertIn("connect_player_scene", main)
-        self.assertIn("allowSwitch = product = \"full\" or type(pendingPlayback) = \"roAssociativeArray\"", main)
+        self.assertIn('allowSwitch = type(pendingPlayback) = "roAssociativeArray"', main)
         # The hosted receiver leaves the player scene when the session ends.
         end_block = receiver[receiver.index('if tag = "end"'):receiver.index('if tag = "profileSelected"')]
         self.assertIn("m.top.exitToConnect = true", end_block)

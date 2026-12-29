@@ -1852,8 +1852,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
         onConnectOverlayKey(key, press)
         return true
     end if
-    if Bool_Of(m.connectMode, false) and Connect_OnlyBuild()
-        ' Connect-only builds never navigate the full app UI behind the player.
+    if Bool_Of(m.connectMode, false)
+        ' A Connect playback session never navigates the full app UI behind the player.
         return true
     end if
     if press then m.lastAct = "key " + key + " " + Str_Of(m.page) + "/" + Str_Of(m.area)

@@ -676,8 +676,12 @@ function OpenMedia(gen as integer, url as string, contentType as string, startMs
     if m.hosted
         return HostPlay(gen, url, contentType, startMs)
     end if
-    ' Connect already has a Video node and the exact authorized stream URL.
-    ' Play it here so a scene switch and a local IPTV source are unnecessary.
+    ' Use RoosterTV's existing PlayerScreen when it is packaged. The exact
+    ' redeemed stream is passed through; no local IPTV source is needed.
+    if Connect_PlayerSceneName() <> ""
+        return HandoffToFull(gen, url, contentType, startMs)
+    end if
+    ' Fallback for a package without the full player scene.
     print "CONNECT_DIAG direct player begin kind="; contentType; " startMs="; startMs
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url

@@ -71,7 +71,10 @@ sub Main(args as dynamic)
         end if
         if scene = invalid then return
         scene.observeField("exitApp", port)
-        if mode = "connect" then scene.observeField("openFullRequested", port)
+        if mode = "connect"
+            scene.observeField("openFullRequested", port)
+            scene.observeField("fullConnectPlayback", port)
+        end if
         if mode = "full" then scene.observeField("returnToConnect", port)
         screen.Show()
         if mode = "connect" then scene.setFocus(true)
@@ -110,20 +113,30 @@ sub Main(args as dynamic)
 
         leaving = false
         while not leaving
-            msg = wait(0, port)
+            msg = wait(250, port)
             msgType = type(msg)
+            pendingSwitch = false
+            if msg = invalid and mode = "connect" then pendingSwitch = scene.openFullRequested = true
             if msgType = "roSGScreenEvent"
                 if msg.IsScreenClosed()
                     if mode = "connect" then scene.shutdown = true
                     return
                 end if
-            else if msgType = "roSGNodeEvent"
-                field = msg.getField()
-                if field = "exitApp" and msg.getData() = true
+            else if msgType = "roSGNodeEvent" or pendingSwitch
+                field = "openfullrequested"
+                value = true
+                if msgType = "roSGNodeEvent"
+                    field = LCase(Main_Str(msg.getField()))
+                    value = msg.getData()
+                end if
+                flag = false
+                if type(value) = "roBoolean" then flag = value
+                if mode = "connect" then print "CONNECT_DIAG main node field="; field
+                if field = "exitapp" and flag
                     if mode = "connect" then scene.shutdown = true
                     screen.Close()
                     return
-                else if field = "openFullRequested" and mode = "connect" and msg.getData() = true
+                else if mode = "connect" and ((field = "openfullrequested" and flag) or field = "fullconnectplayback")
                     print "CONNECT_DIAG main received native switch"
                     pendingDeep = scene.fullDeepLink
                     pendingExternal = scene.fullExternalInput
@@ -134,7 +147,7 @@ sub Main(args as dynamic)
                             pendingPlayback = candidate
                         end if
                     end if
-                    allowSwitch = product = "full" or type(pendingPlayback) = "roAssociativeArray"
+                    allowSwitch = type(pendingPlayback) = "roAssociativeArray" or (product = "full" and field = "openfullrequested")
                     if allowSwitch
                         if type(pendingPlayback) = "roAssociativeArray"
                             ' Keep the receiver session open: the full player continues it.
@@ -151,7 +164,7 @@ sub Main(args as dynamic)
                         pendingDeep = invalid
                         pendingExternal = invalid
                     end if
-                else if field = "returnToConnect" and mode = "full" and msg.getData() = true
+                else if field = "returntoconnect" and mode = "full" and flag
                     pendingPlayback = invalid
                     mode = "connect"
                     leaving = true
