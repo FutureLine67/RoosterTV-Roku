@@ -734,7 +734,7 @@ function PlayInScene(gen as integer, url as string, contentType as string, start
     m.active.startedAtMs = NowMs()
     m.active.state = "opening"
     m.active.pendingStartMs = startMs
-    m.active.startSeekApplied = false
+    m.active.startSeekApplied = true
     m.active.positionMs = startMs
     m.uiLayer.visible = false
     m.top.playerCommand = {
@@ -1804,6 +1804,10 @@ sub Render()
         RenderHosted()
         return
     end if
+    if m.top.playbackVideo <> invalid and m.active <> invalid
+        RenderHosted()
+        return
+    end if
     if m.upNextPanel <> invalid then m.upNextPanel.visible = false
     if m.view = "player"
         m.actionList.visible = false
@@ -1956,7 +1960,7 @@ end sub
 
 sub RenderHandoffIndicator()
     if m.handoffIndicator = invalid then return
-    m.handoffIndicator.visible = m.active <> invalid and not m.shuttingDown
+    m.handoffIndicator.visible = m.active <> invalid and not m.shuttingDown and m.top.playbackVideo = invalid
     if not m.handoffIndicator.visible then return
     if m.session = invalid
         m.handoffBadge.color = "0x404650EC"
@@ -2070,6 +2074,7 @@ end function
 ' remote keys to this receiver while overlayActive is true.
 sub RenderHosted()
     if m.nowCard <> invalid then m.nowCard.visible = false
+    m.playerScrim.visible = false
     m.actionList.visible = false
     m.signInQrPanel.visible = false
     if m.upNextPanel <> invalid then m.upNextPanel.visible = false

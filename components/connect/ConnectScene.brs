@@ -56,7 +56,7 @@ sub onPlayerCommand()
     m.player.accent = "0xFF8A00FF"
     m.player.info = {
         title: Str_Of(cmd.title), background: Str_Of(cmd.artworkUrl),
-        videoId: Str_Of(cmd.videoId), resumeAt: ToInt(cmd.startMs, 0) / 1000,
+        videoId: Str_Of(cmd.videoId), resumeAt: 0,
         uiLang: "en", clock: true, pauseOverlay: true, skip: false,
         autoSkip: [], isSeries: false
     }
@@ -134,7 +134,7 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if m.receiver = invalid then return false
-    if m.player <> invalid and m.player.visible then return false
+    if m.player <> invalid and m.player.visible and not m.receiver.overlayActive then return false
     forward = key
     if forward = "OK" then forward = "select"
     if forward = "options" then forward = "info"
