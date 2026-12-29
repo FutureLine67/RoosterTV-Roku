@@ -148,6 +148,20 @@ function Connect_TvName() as string
     return "Rooster TV"
 end function
 
+function Connect_ReceiverName() as string
+    saved = Connect_RegRead("tvName")
+    if IsStr(saved) and saved.Trim() <> "" then return Left(saved.Trim(), 64)
+    device = CreateObject("roDeviceInfo")
+    detail = ""
+    if device <> invalid
+        detail = Str_Of(device.GetFriendlyName()).Trim()
+        if detail = "" then detail = Str_Of(device.GetModelDisplayName()).Trim()
+    end if
+    if detail = "" then return "Roku"
+    if LCase(Left(detail, 4)) = "roku" then return Left(detail, 64)
+    return Left("Roku - " + detail, 64)
+end function
+
 sub Connect_SetTvName(name as string)
     clean = name.Trim()
     if clean = "" then return
@@ -404,7 +418,7 @@ function Connect_Open(foreground as boolean, anonymousOnly = false as boolean) a
         installationId: proof.id, installationSecret: proof.secret,
         buildId: "roku-" + Str_Of(Connect_Manifest()["major_version"]) + "." + Str_Of(Connect_Manifest()["minor_version"]) + "." + Str_Of(Connect_Manifest()["build_version"]),
         platform: "roku", product: "roku-" + product, edition: edition,
-        name: Connect_TvName(), capabilities: Connect_Capabilities(), foreground: foreground,
+        name: Connect_ReceiverName(), capabilities: Connect_Capabilities(), foreground: foreground,
         namespace: "roku-" + product
     }
     token = ""

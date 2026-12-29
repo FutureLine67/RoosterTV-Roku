@@ -340,6 +340,14 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn("output.SetModeCaseSensitive()", canonical)
         self.assertIn("output[correct] = Connect_CanonicalBody(value[key])", canonical)
 
+    def test_roku_receiver_advertises_device_name(self):
+        connect = read("components/Connect.brs")
+        name = connect[connect.index("function Connect_ReceiverName"):connect.index("sub Connect_SetTvName")]
+        self.assertIn("device.GetFriendlyName()", name)
+        self.assertIn("device.GetModelDisplayName()", name)
+        self.assertIn('"Roku - " + detail', name)
+        self.assertIn("name: Connect_ReceiverName()", connect)
+
     def test_connect_files_have_balanced_routines_and_valid_xml(self):
         import re
         import xml.etree.ElementTree as ET
