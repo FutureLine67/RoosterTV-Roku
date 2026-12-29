@@ -28,6 +28,11 @@
             <Label id="status" text="" translation="[120, 210]" width="1680" height="70" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
             <Label id="body" text="" translation="[120, 310]" width="770" height="480" maxLines="11" wrap="true" font="font:MediumSystemFont" color="0xC7D0DAFF" />
             <Label id="code" text="" translation="[120, 560]" width="770" height="120" font="font:LargeBoldSystemFont" color="0xFF8A00FF" />
+            <Group id="signInQrPanel" translation="[1080, 225]" visible="false">
+                <Rectangle width="460" height="460" color="0xFFFFFFFF" />
+                <Poster id="signInQr" translation="[20, 20]" width="420" height="420" loadWidth="420" loadHeight="420" loadDisplayMode="scaleToFit" />
+                <Label text="Scan to sign in on your phone" translation="[0, 476]" width="460" height="48" horizAlign="center" font="font:SmallSystemFont" color="0xC7D0DAFF" />
+            </Group>
             <Group id="nowCard" visible="false" translation="[120, 560]">
                 <Rectangle width="590" height="230" color="0x20242DFA" />
                 <Poster id="nowArtwork" translation="[20, 20]" width="130" height="185" loadDisplayMode="scaleToFit" visible="false" />
@@ -39,11 +44,11 @@
                 <Label id="nowTime" translation="[175, 185]" width="385" height="30" font="font:SmallSystemFont" color="0xC7D0DAFF" />
             </Group>
             <Group id="actionList" translation="[1000, 275]">
-                <Group id="actionRow0"><Rectangle id="actionBg0" width="780" height="92" color="0x191D23FF" /><Label id="actionText0" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
-                <Group id="actionRow1" translation="[0, 108]"><Rectangle id="actionBg1" width="780" height="92" color="0x191D23FF" /><Label id="actionText1" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
-                <Group id="actionRow2" translation="[0, 216]"><Rectangle id="actionBg2" width="780" height="92" color="0x191D23FF" /><Label id="actionText2" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
-                <Group id="actionRow3" translation="[0, 324]"><Rectangle id="actionBg3" width="780" height="92" color="0x191D23FF" /><Label id="actionText3" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
-                <Group id="actionRow4" translation="[0, 432]"><Rectangle id="actionBg4" width="780" height="92" color="0x191D23FF" /><Label id="actionText4" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+                <Group id="actionRow0"><Rectangle id="actionRing0" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg0" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText0" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+                <Group id="actionRow1" translation="[0, 108]"><Rectangle id="actionRing1" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg1" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText1" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+                <Group id="actionRow2" translation="[0, 216]"><Rectangle id="actionRing2" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg2" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText2" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+                <Group id="actionRow3" translation="[0, 324]"><Rectangle id="actionRing3" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg3" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText3" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+                <Group id="actionRow4" translation="[0, 432]"><Rectangle id="actionRing4" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg4" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText4" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
             </Group>
             <Label id="focusLabel" text="" translation="[120, 850]" width="1680" height="70" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" visible="false" />
             <Label id="hint" text="" translation="[120, 944]" width="1680" height="60" wrap="true" font="font:SmallSystemFont" color="0x8E9AA6FF" />

@@ -45,14 +45,18 @@ sub init()
     m.handoffText = m.top.findNode("handoffText")
     m.actionList = m.top.findNode("actionList")
     m.actionRows = []
+    m.actionRings = []
     m.actionBackgrounds = []
     m.actionTexts = []
     for i = 0 to 4
         suffix = i.ToStr()
         m.actionRows.Push(m.top.findNode("actionRow" + suffix))
+        m.actionRings.Push(m.top.findNode("actionRing" + suffix))
         m.actionBackgrounds.Push(m.top.findNode("actionBg" + suffix))
         m.actionTexts.Push(m.top.findNode("actionText" + suffix))
     end for
+    m.signInQrPanel = m.top.findNode("signInQrPanel")
+    m.signInQr = m.top.findNode("signInQr")
     m.focusLabel = m.top.findNode("focusLabel")
     m.hint = m.top.findNode("hint")
     m.promptPanel = m.top.findNode("promptPanel")
@@ -1602,7 +1606,8 @@ sub RebuildActions()
         acts.Push({ id: "full", label: "Open full Rooster TV" })
         acts.Push({ id: "backDevices", label: "Stay in Connect" })
     else if m.view = "signin"
-        acts.Push({ id: "signinCancel", label: "Cancel" })
+        acts.Push({ id: "signinRefresh", label: "New sign-in code" })
+        acts.Push({ id: "signinCancel", label: "Back to Connect" })
     else if m.view = "profile"
         profiles = Connect_LocalProfiles()
         if profiles.Count() > 0
@@ -1667,6 +1672,8 @@ sub ActivateFocusedAction()
         QueueSend("revokeReceiver", {}, "revokeReceiver")
     else if id = "signinCancel"
         CancelSignIn()
+    else if id = "signinRefresh"
+        StartSignIn()
     else if id = "chooseProfile"
         m.view = "profile"
         m.focusIndex = 0
@@ -1695,6 +1702,7 @@ sub Render()
     if m.upNextPanel <> invalid then m.upNextPanel.visible = false
     if m.view = "player"
         m.actionList.visible = false
+        m.signInQrPanel.visible = false
         m.uiLayer.visible = m.overlayVisible or m.prompts.Count() > 0 or (m.active <> invalid and m.active.nextOffered)
         if m.active = invalid then return
         m.bg.visible = false
@@ -1727,6 +1735,8 @@ sub Render()
     m.video.visible = m.active <> invalid
     m.nowCard.visible = false
     m.actionList.visible = true
+    m.actionList.translation = [1000, 275]
+    m.signInQrPanel.visible = false
     m.uiLayer.visible = true
     m.bg.visible = true
     m.brandMark.visible = true
@@ -1774,11 +1784,16 @@ sub Render()
         m.body.text = "The full Rooster TV app opens its own home screen and settings. Choose Open full Rooster TV to continue, or stay with Connect."
     else if m.view = "signin"
         m.tvName.text = Connect_TvName()
-        m.status.text = "Sign in on TV"
+        m.status.text = "Sign in to Rooster TV"
+        m.actionList.translation = [1000, 740]
         if m.signIn <> invalid
             m.code.visible = true
             m.code.text = Str_Of(m.signIn.userCode)
-            m.body.text = "Open " + Str_Of(m.signIn.url) + " on your phone and enter the code. Signing in makes this TV appear on account phones. A guest code never signs in."
+            loginUrl = Str_Of(m.signIn.url)
+            if Left(LCase(loginUrl), 22) <> "https://roostertv.app/" then loginUrl = "https://roostertv.app/link"
+            m.signInQr.uri = Net_QrUri(loginUrl)
+            m.signInQrPanel.visible = true
+            m.body.text = "Scan the QR code with your phone, or open roostertv.app/link and enter the code below. Approve access on your phone. This TV will connect automatically."
         else
             m.body.text = m.bodyText
         end if
@@ -1814,10 +1829,12 @@ sub RenderActionButtons()
         row.visible = i < m.actions.Count()
         if row.visible
             selected = i = m.focusIndex
-            m.actionTexts[i].text = Str_Of(m.actions[i].label)
-            if selected
-                m.actionBackgrounds[i].color = "0xF2F4F7FF"
-                m.actionTexts[i].color = "0x0B0D10FF"
+            action = m.actions[i]
+            m.actionRings[i].visible = selected
+            m.actionTexts[i].text = Str_Of(action.label)
+            if Str_Of(action.id) = "pair"
+                m.actionBackgrounds[i].color = "0xFFD2A3FF"
+                m.actionTexts[i].color = "0x241405FF"
             else
                 m.actionBackgrounds[i].color = "0x191D23FF"
                 m.actionTexts[i].color = "0xF2F4F7FF"
@@ -1943,6 +1960,7 @@ end function
 sub RenderHosted()
     if m.nowCard <> invalid then m.nowCard.visible = false
     m.actionList.visible = false
+    m.signInQrPanel.visible = false
     if m.upNextPanel <> invalid then m.upNextPanel.visible = false
     m.promptPanel.visible = false
     showOverlay = m.prompts.Count() > 0 or (m.active <> invalid and m.active.nextOffered)

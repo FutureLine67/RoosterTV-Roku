@@ -146,6 +146,12 @@ class ConnectPackageTests(unittest.TestCase):
         for index in range(5):
             self.assertIn(f'id="actionRow{index}"', read("components/connect/ConnectReceiver.xml"))
         self.assertIn('sub RenderActionButtons()', receiver)
+        self.assertIn('m.actionRings[i].visible = selected', receiver)
+        self.assertIn('m.actionBackgrounds[i].color = "0xFFD2A3FF"', receiver)
+        self.assertIn('id="signInQr"', read("components/connect/ConnectReceiver.xml"))
+        self.assertIn('m.signInQr.uri = Net_QrUri(loginUrl)', receiver)
+        self.assertIn('https://roostertv.app/link', receiver)
+        self.assertIn('id: "signinRefresh"', receiver)
         self.assertIn('m.handoffIndicator.visible = m.active <> invalid', receiver)
         self.assertNotIn('MoveFocus(action)', receiver)
         actions = receiver[receiver.index("sub RebuildActions()"):receiver.index("sub ActivateFocusedAction()")]
