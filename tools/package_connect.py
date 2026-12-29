@@ -195,20 +195,24 @@ def main():
     parser = argparse.ArgumentParser(description="Build isolated Roku Connect products.")
     parser.add_argument("--check", action="store_true", help="validate allowlists and dependencies without writing ZIPs")
     parser.add_argument("--out-dir", default=DEFAULT_DIST, help="output directory (default dist/)")
-    parser.add_argument("--lan-only-full", action="store_true", help="build the combined app with local Connect only")
+    lan_modes = parser.add_mutually_exclusive_group()
+    lan_modes.add_argument("--lan-only", action="store_true", help="build both editions with local Connect only")
+    lan_modes.add_argument("--lan-only-full", action="store_true", help="build only the combined app with local Connect")
     args = parser.parse_args()
 
     base_manifest = read_manifest()
     connect_files = connect_only_files()
     full_app_files = full_files()
-    connect_manifest = manifest_with(base_manifest, CONNECT_ONLY_MANIFEST)
-    full_manifest_lines = FULL_MANIFEST + (["connect_lan_only=true"] if args.lan_only_full else [])
+    full_lan_only = args.lan_only or args.lan_only_full
+    connect_manifest_lines = CONNECT_ONLY_MANIFEST + (["connect_lan_only=true"] if args.lan_only else [])
+    connect_manifest = manifest_with(base_manifest, connect_manifest_lines)
+    full_manifest_lines = FULL_MANIFEST + (["connect_lan_only=true"] if full_lan_only else [])
     full_manifest = manifest_with(base_manifest, full_manifest_lines)
     ok = check_connect_only(connect_files, connect_manifest)
     ok = check_full(full_app_files, full_manifest) and ok
 
-    connect_name = "roostertv-roku-connect.zip"
-    full_name = "roostertv-roku-connect-full-lan.zip" if args.lan_only_full else "roostertv-roku-connect-full.zip"
+    connect_name = "roostertv-roku-connect-lan.zip" if args.lan_only else "roostertv-roku-connect.zip"
+    full_name = "roostertv-roku-connect-full-lan.zip" if full_lan_only else "roostertv-roku-connect-full.zip"
     out_dir = os.path.abspath(args.out_dir)
     connect_path = os.path.join(out_dir, connect_name)
     full_path = os.path.join(out_dir, full_name)
@@ -219,7 +223,7 @@ def main():
     if args.check:
         return 0
 
-    write_zip(connect_path, connect_files, base_manifest, CONNECT_ONLY_MANIFEST)
+    write_zip(connect_path, connect_files, base_manifest, connect_manifest_lines)
     write_zip(full_path, full_app_files, base_manifest, full_manifest_lines)
 
     records = []
@@ -237,13 +241,15 @@ def main():
                     return 1 if fail("connect-only ZIP manifest is wrong") else 1
                 if keys.get("connect_full_scene") != "MainScene":
                     return 1 if fail("Connect ZIP is missing the intentional full-app entry") else 1
+                if (keys.get("connect_lan_only") == "true") != args.lan_only:
+                    return 1 if fail("Connect ZIP has the wrong Connect mode") else 1
             else:
                 if "components/MainScene.brs" not in stored or "components/views/PlayerScreen.xml" not in stored:
                     return 1 if fail("combined ZIP is missing full-app files") else 1
                 keys = manifest_keys(archive.read("manifest").decode("utf-8"))
                 if keys.get("connect_full_scene") != "MainScene":
                     return 1 if fail("combined ZIP manifest is wrong") else 1
-                if (keys.get("connect_lan_only") == "true") != args.lan_only_full:
+                if (keys.get("connect_lan_only") == "true") != full_lan_only:
                     return 1 if fail("combined ZIP has the wrong Connect mode") else 1
         record = describe(path, product, keys)
         record.pop("texts", None)

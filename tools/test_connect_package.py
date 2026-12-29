@@ -65,6 +65,22 @@ class ConnectPackageTests(unittest.TestCase):
         no_player = package_connect.manifest_with(read("manifest"), ["connect_player_scene="])
         self.assertFalse(package_connect.check_connect_only(files, no_player))
 
+    def test_lan_only_packages_keep_each_editions_addon_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = subprocess.run([sys.executable, str(TOOLS / "package_connect.py"), "--lan-only", "--out-dir", tmp],
+                                 cwd=str(ROOT), capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            for name, public_store in (
+                ("roostertv-roku-connect-lan.zip", "1"),
+                ("roostertv-roku-connect-full-lan.zip", "0"),
+            ):
+                with zipfile.ZipFile(Path(tmp) / name) as archive:
+                    manifest = package_connect.manifest_keys(archive.read("manifest").decode("utf-8"))
+                    self.assertEqual(manifest["connect_lan_only"], "true")
+                    self.assertEqual(manifest["public_store"], public_store)
+                    self.assertEqual(manifest["connect_player_scene"], "MainScene")
+                    self.assertIn("components/connect/ConnectLanSession.xml", archive.namelist())
+
     def test_build_writes_two_distinct_products_and_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
             run = subprocess.run([sys.executable, str(TOOLS / "package_connect.py"), "--out-dir", tmp], cwd=str(ROOT), capture_output=True, text=True)
