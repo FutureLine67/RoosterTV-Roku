@@ -137,6 +137,7 @@ end sub
 ' ---- Hosted full-player session ------------------------------------------
 
 sub Host_Begin()
+    print "CONNECT_DIAG host receiver started"
     m.uiLayer.visible = false
     m.top.overlayActive = false
     SeedHostedActive()
@@ -569,6 +570,7 @@ function CmdOpenItem(cmd as object, args as object) as object
     content = args.content
     if type(content) <> "roAssociativeArray" then return { status: "failed", error: { code: "INVALID_REQUEST", message: "The item is not valid." } }
     if sessionId = "" or itemId = "" then return { status: "failed", error: { code: "INVALID_REQUEST", message: "The item is not valid." } }
+    print "CONNECT_DIAG open item mode="; mode; " kind="; Str_Of(content.kind)
     if m.active <> invalid
         if m.active.sessionId = sessionId and m.active.itemId = itemId
             return { status: "applied", result: { sessionId: sessionId, itemId: itemId, duplicate: true } }
@@ -690,6 +692,7 @@ function HandoffToFull(gen as integer, url as string, contentType as string, sta
     if m.active = invalid or m.active.generation <> gen
         return { status: "failed", error: { code: "STALE_STATE", message: "The item was replaced." } }
     end if
+    print "CONNECT_DIAG handoff to native player kind="; contentType; " startMs="; startMs
     m.active.streamKind = contentType
     m.active.pendingStartMs = startMs
     m.active.state = "opening"
@@ -2134,6 +2137,7 @@ sub HandleSendResult(tag as string, result as object, params as object)
     end if
     if tag = "redeem"
         gen = ToInt(params.generation, -1)
+        print "CONNECT_DIAG media redeem ok="; ok
         if ok and type(res) = "roAssociativeArray" and type(res.descriptor) = "roAssociativeArray"
             if m.active = invalid or m.active.generation <> gen then return
             m.active.mediaAccessId = Str_Of(res.mediaAccessId)

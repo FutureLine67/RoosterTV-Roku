@@ -8,6 +8,7 @@ sub Main(args as dynamic)
     end if
 
     manifest = Main_Manifest()
+    print "CONNECT_DIAG build="; Main_Meta(manifest, "major_version"); "."; Main_Meta(manifest, "minor_version"); "."; Main_Meta(manifest, "build_version")
     product = LCase(Main_Meta(manifest, "connect_product"))
     fullScene = ""
     fullFallback = ""

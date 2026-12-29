@@ -258,6 +258,7 @@ end sub
 sub Connect_HostStart(handoff as object)
     if type(handoff) <> "roAssociativeArray" then return
     url = Str_Of(handoff.url)
+    print "CONNECT_DIAG native host entered kind="; Str_Of(handoff.kind)
     if LCase(Left(url, 8)) <> "https://" then return
     if m.player = invalid or m.playerVideo = invalid then return
     m.connectMode = true
@@ -293,7 +294,10 @@ sub Connect_HostStart(handoff as object)
         m.global.connectHost = hostGlobal
     end if
     recv = CreateObject("roSGNode", "ConnectReceiver")
-    if recv = invalid then return
+    if recv = invalid
+        print "CONNECT_DIAG native receiver creation failed"
+        return
+    end if
     recv.id = "connectReceiver"
     m.top.appendChild(recv)
     m.connectReceiver = recv

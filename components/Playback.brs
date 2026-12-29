@@ -1073,6 +1073,7 @@ sub Connect_BeginPlayback(host as object)
     fmt = LCase(Str_Of(host.kind))
     if fmt = "mpegurl" then fmt = "hls"
     if fmt <> "hls" and fmt <> "mp4" and fmt <> "dash" and fmt <> "mkv" then fmt = Stream_Format(url)
+    print "CONNECT_DIAG native playback begin format="; fmt; " startMs="; ToInt(host.startMs, 0)
     heads = []
     if type(host.headers) = "roArray" then heads = host.headers
     startSec = Int(ToInt(host.startMs, 0) / 1000)
@@ -1441,6 +1442,7 @@ sub launchAttempt()
     content.title = m.ctx.title
     if attempt.fmt <> "" then content.streamFormat = attempt.fmt
     heads = Stream_Heads(s, attempt.url)
+    if Bool_Of(m.connectMode, false) then print "CONNECT_DIAG player attempt format="; Str_Of(attempt.fmt); " headerCount="; heads.Count()
     if heads.Count() > 0 then content.HttpHeaders = heads
     if LCase(Left(attempt.url, 6)) = "https:"
         content.HttpSendClientCertificates = true
@@ -1894,6 +1896,10 @@ sub onPlayerVideoState()
     m.lastAct = "onPlayerVideoState"
     if not m.player.visible then return
     state = m.playerVideo.state
+    if Bool_Of(m.connectMode, false) and state <> m.lastConnectVideoState
+        m.lastConnectVideoState = state
+        print "CONNECT_DIAG video state="; state; " errorCode="; m.playerVideo.errorCode
+    end if
     if state = "playing"
         rememberStream()
         m.ctx.reusedPlay = false
@@ -2188,6 +2194,7 @@ sub onStallTimer()
     video = m.playerVideo
     if video.position >= 1 then return
     state = video.state
+    if Bool_Of(m.connectMode, false) then print "CONNECT_DIAG stall check state="; state; " elapsedMs="; m.ctx.launchedAt.TotalMilliseconds()
     if state = "playing" then return
     if state = "error" or state = "finished" then return
     if Bool_Of(m.connectMode, false) and m.ctx.launchedAt <> invalid and m.ctx.launchedAt.TotalMilliseconds() >= 45000
