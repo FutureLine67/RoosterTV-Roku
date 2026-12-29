@@ -520,6 +520,15 @@ sub runAction(a as object)
 end sub
 
 sub handleKeyboard(kind as string, text as string, data as object)
+    if kind = "lanConnectPair"
+        payload = ParseJson(text)
+        if Type(payload) <> "roAssociativeArray" or payload.v <> 1 or payload.port <> 47653 or payload.certificate = invalid
+            showMessage("RoosterTV Connect", "The local pairing payload is invalid.")
+            return
+        end if
+        m.lanSession.pairing = payload
+        return
+    end if
     if Conn_Keyboard(kind, text, data) then return
     if Live_Keyboard(kind, text, data) then return
     if VodUi_Keyboard(kind, text, data) then return

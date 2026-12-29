@@ -30,6 +30,12 @@ sub init()
     m.player = m.top.findNode("player")
     m.connectCover = m.top.findNode("connectCover")
     m.playerVideo = m.player.video
+    m.lanPlaybackCounter = 0
+    m.lanSession = CreateObject("roSGNode", "ConnectLanSession")
+    m.top.AppendChild(m.lanSession)
+    m.lanSession.video = m.playerVideo
+    m.player.ObserveField("active", "onLanPlaybackChanged")
+    m.player.ObserveField("info", "onLanPlaybackChanged")
     m.connectMode = false
     m.connectClearing = false
     m.connectReceiver = invalid
@@ -1771,8 +1777,26 @@ sub showKeyboard(kind as string, title as string, text as string, data as object
     editBox = dlg.textEditBox
     if editBox <> invalid
         editBox.maxTextLength = 600
+        if kind = "lanConnectPair" then editBox.maxTextLength = 2400
         editBox.cursorPosition = Len(text)
     end if
+end sub
+
+sub onLanPlaybackChanged()
+    if m.lanSession = invalid then return
+    if m.connectMode = true or m.player.active <> true
+        m.lanSession.playback = invalid
+        return
+    end if
+    m.lanPlaybackCounter = m.lanPlaybackCounter + 1
+    info = m.player.info
+    isLive = false
+    if info <> invalid then isLive = info.isLive = true
+    m.lanSession.playback = {
+        sessionId: "roku-local"
+        itemId: "item-" + m.lanPlaybackCounter.ToStr()
+        live: isLive
+    }
 end sub
 
 sub onKeyboardButton()

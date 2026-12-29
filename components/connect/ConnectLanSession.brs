@@ -1,0 +1,74 @@
+sub init()
+    m.timer = m.top.FindNode("pollTimer")
+    m.timer.ObserveField("fire", "pollController")
+    m.top.status = "disconnected"
+    m.task = invalid
+    m.credential = invalid
+    m.sequence = 0
+end sub
+
+sub disconnect()
+    m.timer.control = "stop"
+    if m.task <> invalid
+        m.task.UnobserveField("response")
+        m.task.control = "stop"
+        m.task = invalid
+    end if
+    m.credential = invalid
+    m.top.status = "disconnected"
+end sub
+
+sub onPairing()
+    details = m.top.pairing
+    if details = invalid then return
+    disconnect()
+    m.top.pairing = invalid
+    m.controller = details.host
+    m.sequence = 0
+    m.top.status = "pairing"
+    sendLanRequest("pair", { secret: details.secret }, details.certificate)
+end sub
+
+sub pollController()
+    if m.credential <> invalid then sendLanRequest("poll", m.credential)
+end sub
+
+sub sendLanRequest(action as string, body as object, certificate = invalid as dynamic)
+    if m.task <> invalid then return
+    m.action = action
+    m.task = CreateObject("roSGNode", "ConnectLanRequest")
+    m.task.request = { host: m.controller, action: action, body: body, certificate: certificate }
+    m.task.ObserveField("response", "onLanResponse")
+    m.task.control = "run"
+end sub
+
+sub onLanResponse(event as object)
+    response = event.GetData()
+    if m.task = invalid then return
+    m.task.UnobserveField("response")
+    m.task = invalid
+    if response = invalid or response.ok <> true
+        disconnect()
+        m.top.status = "unavailable"
+        return
+    end if
+    body = response.body
+    if m.action = "pair"
+        if body.controllerId = invalid or body.token = invalid
+            disconnect()
+            return
+        end if
+        m.credential = { controllerId: body.controllerId, token: body.token }
+        m.top.status = "connected"
+    else if m.action = "poll" and body.command <> invalid
+        if body.seq = invalid or body.seq <= m.sequence
+            disconnect()
+            return
+        end if
+        m.sequence = body.seq
+        result = ConnectLanApplyPlayback(body.command, m.top.playback, m.top.video)
+        sendLanRequest("reply", { controllerId: m.credential.controllerId, token: m.credential.token, seq: m.sequence, result: result })
+        return
+    end if
+    m.timer.control = "start"
+end sub

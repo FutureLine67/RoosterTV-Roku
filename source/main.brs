@@ -119,7 +119,7 @@ sub Main(args as dynamic)
                     pendingPlayback = invalid
                     if scene.hasField("fullConnectPlayback")
                         candidate = scene.fullConnectPlayback
-                        if type(candidate) = "roAssociativeArray" and Str_Of(candidate.url) <> ""
+                        if type(candidate) = "roAssociativeArray" and Main_Text(candidate.url) <> ""
                             pendingPlayback = candidate
                         end if
                     end if
@@ -152,8 +152,7 @@ sub Main(args as dynamic)
                 if info <> invalid and info.contentId <> invalid
                     if mode = "full" then scene.deepLink = { contentId: info.contentId, mediaType: info.mediaType }
                 else if info <> invalid
-                    if mode = "full" then scene.externalInput = info
-                    else if scene.hasField("externalInput") then scene.externalInput = info
+                    if mode = "full" or scene.hasField("externalInput") then scene.externalInput = info
                 end if
             end if
         end while
@@ -161,10 +160,16 @@ sub Main(args as dynamic)
 end sub
 
 function Main_Meta(manifest as object, key as string) as string
-    value = Str_Of(manifest[key]).Trim()
+    value = Main_Text(manifest[key]).Trim()
     if value <> "" then return value
     info = CreateObject("roAppInfo")
-    if info <> invalid then return Str_Of(info.GetValue(key)).Trim()
+    if info <> invalid then return Main_Text(info.GetValue(key)).Trim()
+    return ""
+end function
+
+function Main_Text(value as dynamic) as string
+    kind = Type(value)
+    if kind = "roString" or kind = "String" then return value
     return ""
 end function
 

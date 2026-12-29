@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="ConnectLanSession" extends="Group">
+    <interface>
+        <field id="pairing" type="assocarray" onChange="onPairing" alwaysNotify="true" />
+        <field id="video" type="node" />
+        <field id="playback" type="assocarray" />
+        <field id="status" type="string" />
+        <function name="disconnect" />
+    </interface>
+    <children>
+        <Timer id="pollTimer" duration="1" repeat="false" />
+    </children>
+    <script type="text/brightscript" uri="pkg:/components/connect/ConnectLanPlayback.brs" />
+    <script type="text/brightscript" uri="pkg:/components/connect/ConnectLanSession.brs" />
+</component>
