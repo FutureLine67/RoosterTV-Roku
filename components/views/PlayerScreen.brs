@@ -410,13 +410,16 @@ end sub
 sub buildButtons(isSeries as boolean)
     m.buttonsGroup.removeChildrenIndex(m.buttonsGroup.getChildCount(), 0)
     defs = [
-        { id: "play", icon: "pkg:/images/ic_pause.png", hint: L("Pausa") }
-        { id: "subs", icon: "pkg:/images/ic_subs.png", hint: L("Subtítulos") }
-        { id: "audio", icon: "pkg:/images/ic_audio.png", hint: "Audio" }
-        { id: "sources", icon: "pkg:/images/ic_sources.png", hint: L("Fuentes") }
-        { id: "screen", icon: "pkg:/images/ic_aspect.png", hint: L("Pantalla") }
-        { id: "switch", icon: "pkg:/images/ic_switch.png", hint: L("Cambiar forma de abrir") }
+        { id: "play", icon: "pkg:/images/ic_pause.png", hint: L("Pausa"), label: "Play" }
+        { id: "subs", icon: "pkg:/images/ic_subs.png", hint: L("Subtítulos"), label: "Subtitles" }
+        { id: "audio", icon: "pkg:/images/ic_audio.png", hint: "Audio", label: "Audio" }
+        { id: "screen", icon: "pkg:/images/ic_aspect.png", hint: L("Pantalla"), label: "Screen" }
+        { id: "info", icon: "pkg:/images/ic_info.png", hint: "Stream information", label: "Info" }
     ]
+    if not m.top.connectMode
+        defs.Push({ id: "sources", icon: "pkg:/images/ic_sources.png", hint: L("Fuentes") })
+        defs.Push({ id: "switch", icon: "pkg:/images/ic_switch.png", hint: L("Cambiar forma de abrir") })
+    end if
     if isSeries
         defs.Push({ id: "next", icon: "pkg:/images/ic_next.png", hint: L("Siguiente episodio") })
         defs.Push({ id: "episodes", icon: "pkg:/images/ic_episodes.png", hint: L("Episodios") })
@@ -436,6 +439,16 @@ sub buildButtons(isSeries as boolean)
         icon.width = 36
         icon.height = 36
         icon.translation = [18, 18]
+        if m.top.connectMode
+            caption = g.createChild("Label")
+            caption.translation = [-9, 68]
+            caption.width = 90
+            caption.height = 24
+            caption.horizAlign = "center"
+            caption.font = "font:SmallestSystemFont"
+            caption.color = "0xFFFFFFFF"
+            caption.text = Str_Of(d.label)
+        end if
         m.buttons.Push({ id: d.id, hint: d.hint, bg: bg, icon: icon })
         x = x + 92
     end for
@@ -1114,6 +1127,8 @@ sub activate(id as string)
         openSources()
     else if id = "screen"
         openScreen()
+    else if id = "info"
+        openStreamInfo()
     else if id = "next"
         m.top.event = { type: "next" }
     else if id = "episodes"
@@ -1123,6 +1138,37 @@ sub activate(id as string)
     else if id = "switch"
         m.top.event = { type: "switch", position: Int(m.video.position) }
     end if
+end sub
+
+sub openStreamInfo()
+    lines = []
+    fmt = Str_Of(m.video.videoFormat)
+    if fmt <> "" then lines.Push("Video: " + UCase(fmt))
+    audioFmt = Str_Of(m.video.audioFormat)
+    if audioFmt <> "" then lines.Push("Audio: " + UCase(audioFmt))
+    seg = m.video.streamingSegment
+    if type(seg) = "roAssociativeArray" and ToInt(seg.width, 0) > 0
+        lines.Push("Resolution: " + ToInt(seg.width, 0).ToStr() + " x " + ToInt(seg.height, 0).ToStr())
+    end if
+    si = m.video.streamInfo
+    if type(si) = "roAssociativeArray"
+        bitrate = ToInt(si.streamBitrate, 0)
+        if bitrate > 0 then lines.Push("Bitrate: " + Ex_Mbps(bitrate))
+        measured = ToInt(si.measuredBitrate, 0)
+        if measured > 0 then lines.Push("Measured speed: " + Ex_Mbps(measured))
+    end if
+    lines.Push("State: " + Str_Of(m.video.state))
+    tracks = m.video.availableSubtitleTracks
+    count = 0
+    if type(tracks) = "roArray" then count = tracks.Count()
+    lines.Push("Embedded subtitle tracks: " + count.ToStr())
+    items = []
+    values = []
+    for i = 0 to lines.Count() - 1
+        items.Push({ id: i.ToStr(), label: lines[i] })
+        values.Push("")
+    end for
+    openPanel("info", "Stream information", items, values, 0, "Live details reported by the Roku player")
 end sub
 
 sub openPanel(kind as string, title as string, items as object, values as object, focus as integer, subtitle = "" as string, leftAction = "close" as string, panelY = -1 as integer, compact = false as boolean)
@@ -1536,6 +1582,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if m.panel.visible then return true
     if m.epPanel.visible then return EpP_Key(key)
     if Ex_OverlayKey(key) then return true
+    if (key = "info" or key = "options") and m.top.connectMode
+        openStreamInfo()
+        return true
+    end if
     if m.pauseScreen.visible
         m.pauseScreen.visible = false
         if key = "OK" or key = "play"

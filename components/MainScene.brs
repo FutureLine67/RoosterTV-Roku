@@ -218,7 +218,9 @@ sub init()
     m.playerVideo.observeField("state", "onPlayerVideoState")
     m.scrobbleState = ""
 
-    startServer()
+    ' The local full-app setup server is not part of a Connect receiver or
+    ' its native playback handoff.
+    if not Connect_OnlyBuild() and m.connectReq = invalid then startServer()
 
     applyTheme()
     if Connect_OnlyBuild() and m.connectReq = invalid
@@ -233,6 +235,7 @@ sub init()
         if m.connectCover <> invalid then m.connectCover.visible = true
         Launch_Done()
     else
+        if m.connectCover <> invalid then m.connectCover.visible = false
         if Auth_ShouldGate()
             Auth_Open("onboarding")
         else
@@ -262,6 +265,7 @@ end sub
 sub Connect_HostStart(handoff as object)
     if type(handoff) <> "roAssociativeArray" then return
     url = Str_Of(handoff.url)
+    print "CONNECT_DIAG native host entered kind="; Str_Of(handoff.kind)
     if LCase(Left(url, 8)) <> "https://" then return
     if m.player = invalid or m.playerVideo = invalid then return
     m.connectMode = true
@@ -297,7 +301,10 @@ sub Connect_HostStart(handoff as object)
         m.global.connectHost = hostGlobal
     end if
     recv = CreateObject("roSGNode", "ConnectReceiver")
-    if recv = invalid then return
+    if recv = invalid
+        print "CONNECT_DIAG native receiver creation failed"
+        return
+    end if
     recv.id = "connectReceiver"
     m.top.appendChild(recv)
     m.connectReceiver = recv
@@ -1919,8 +1926,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
         onConnectOverlayKey(key, press)
         return true
     end if
-    if Bool_Of(m.connectMode, false) and Connect_OnlyBuild()
-        ' Connect-only builds never navigate the full app UI behind the player.
+    if Bool_Of(m.connectMode, false)
+        ' A Connect playback session never navigates the full app UI behind the player.
         return true
     end if
     if press then m.lastAct = "key " + key + " " + Str_Of(m.page) + "/" + Str_Of(m.area)

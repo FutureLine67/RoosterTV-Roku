@@ -22,6 +22,26 @@ def read(rel):
 
 
 class ConnectPackageTests(unittest.TestCase):
+    def test_direct_player_controls_keep_video_visible(self):
+        receiver = read("components/connect/ConnectReceiver.brs")
+        layout = read("components/connect/ConnectReceiver.xml")
+        self.assertIn('id="playerScrim"', layout)
+        self.assertIn('m.bg.visible = false', receiver)
+        self.assertIn('if LCase(Str_Of(m.video.state)) = "playing" then m.focusLabel.text = "> Pause"', receiver)
+        self.assertIn('m.video.control = "pause"', receiver)
+        self.assertIn('m.active.positionMs = targetMs', receiver)
+
+    def test_native_handoff_event_reaches_main_loop(self):
+        main = read("source/main.brs")
+        self.assertIn('scene.observeField("openFullRequested", port)', main)
+        self.assertIn('scene.observeField("fullConnectPlayback", port)', main)
+        self.assertIn('field = LCase(Main_Str(msg.getField()))', main)
+        self.assertIn('field = "fullconnectplayback"', main)
+        self.assertIn('msg = wait(250, port)', main)
+        self.assertIn('if msg = invalid and mode = "connect" then pendingSwitch = scene.openFullRequested = true', main)
+        self.assertIn('flag = pendingSwitch', main)
+        self.assertIn('type(value) = "Boolean"', main)
+
     def test_connect_only_ships_full_player_and_receiver(self):
         files = package_connect.connect_only_files()
         self.assertIn("source/main.brs", files)
@@ -36,13 +56,13 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertTrue(package_connect.check_connect_only(files, manifest))
         self.assertFalse(package_connect.check_connect_only([f for f in files if f != "components/Playback.brs"], manifest))
 
-    def test_connect_only_rejects_full_app_entry_keys(self):
+    def test_connect_requires_intentional_full_app_entry(self):
         files = package_connect.connect_only_files()
-        bad_manifest = package_connect.manifest_with(read("manifest"), ["connect_product=connect", "connect_full_scene=MainScene"])
+        bad_manifest = package_connect.manifest_with(read("manifest"), ["connect_product=connect"])
         self.assertFalse(package_connect.check_connect_only(files, bad_manifest))
-        bad_label = package_connect.manifest_with(read("manifest"), package_connect.CONNECT_ONLY_MANIFEST + ["connect_full_label=Open full Rooster TV"])
+        bad_label = package_connect.manifest_with(read("manifest"), ["connect_full_label="])
         self.assertFalse(package_connect.check_connect_only(files, bad_label))
-        no_player = package_connect.manifest_with(read("manifest"), ["connect_product=connect"])
+        no_player = package_connect.manifest_with(read("manifest"), ["connect_player_scene="])
         self.assertFalse(package_connect.check_connect_only(files, no_player))
 
     def test_build_writes_two_distinct_products_and_manifest(self):
@@ -57,10 +77,14 @@ class ConnectPackageTests(unittest.TestCase):
             with zipfile.ZipFile(connect_zip) as archive:
                 names = set(archive.namelist())
                 manifest = archive.read("manifest").decode("utf-8")
-                self.assertIn("connect_product=connect", manifest)
+                self.assertIn("connect_product=full", manifest)
+                self.assertIn("public_store=1", manifest)
+                self.assertIn("title=Rooster TV Connect", manifest)
+                self.assertIn("subtitle=Connect a phone or remote to this Roku", manifest)
+                self.assertEqual(sum(line.startswith("title=") for line in manifest.splitlines()), 1)
                 self.assertIn("connect_player_scene=MainScene", manifest)
-                self.assertNotIn("connect_full_scene", manifest)
-                self.assertNotIn("connect_full_label", manifest)
+                self.assertIn("connect_full_scene=MainScene", manifest)
+                self.assertIn("connect_full_label=Open full Rooster TV", manifest)
                 self.assertIn("components/connect/ConnectReceiver.brs", names)
                 self.assertIn("components/Connect.brs", names)
                 self.assertIn("components/MainScene.brs", names)
@@ -72,6 +96,7 @@ class ConnectPackageTests(unittest.TestCase):
                 names = set(archive.namelist())
                 manifest = archive.read("manifest").decode("utf-8")
                 self.assertIn("connect_product=full", manifest)
+                self.assertIn("public_store=0", manifest)
                 self.assertIn("connect_full_scene=MainScene", manifest)
                 self.assertIn("connect_full_label=Open full Rooster TV", manifest)
                 self.assertIn("components/MainScene.brs", names)
@@ -96,8 +121,8 @@ class ConnectPackageTests(unittest.TestCase):
                     if product == "connect":
                         self.assertIn("components/MainScene.brs", names)
                         self.assertIn("components/views/PlayerScreen.xml", names)
-                        self.assertNotIn("connect_full_scene", manifest)
-                        self.assertNotIn("connect_full_label", manifest)
+                        self.assertIn("connect_full_scene=MainScene", manifest)
+                        self.assertIn("connect_full_label=Open full Rooster TV", manifest)
                     else:
                         self.assertIn("components/MainScene.brs", names)
                         self.assertIn("connect_full_scene=MainScene", manifest)
@@ -105,6 +130,9 @@ class ConnectPackageTests(unittest.TestCase):
             self.assertTrue(any(line.startswith("function St_Addons") for line in package_store.strip_operations("function St_Addons() as object\n    return m.addons\nend function\n").splitlines()))
 
     def test_receiver_contract_and_local_approval_guards(self):
+        addon = read("components/Addon.brs")
+        self.assertIn('name = "catalog" or name = "meta" or name = "subtitles"', addon)
+        self.assertIn('if not Addon_AllowedResource(resource) then return false', addon)
         connect = read("components/Connect.brs")
         for endpoint in ["receivers/open", "receivers/heartbeat", "receivers/close", "challenges", "challenges/cancel", "inbox/wait", "inbox/ack", "decisions", "media/redeem", "media/refresh", "events", "sessions/end", "sessions/advance", "access/revoke"]:
             self.assertIn(endpoint, connect)
@@ -132,6 +160,34 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertNotIn("MainScene", main)
         self.assertIn("returnToConnect", read("components/MainScene.xml"))
         self.assertIn("returnToConnect", read("components/MainSceneBase.xml"))
+        self.assertIn('if not Connect_OnlyBuild() and m.connectReq = invalid then startServer()', read("components/MainScene.brs"))
+        self.assertIn('id="brandMark" uri="pkg:/images/logo_mark.png"', read("components/connect/ConnectReceiver.xml"))
+        self.assertIn('<Poster id="nowArtwork"', read("components/connect/ConnectReceiver.xml"))
+        self.assertNotIn('<Image ', read("components/connect/ConnectReceiver.xml"))
+        self.assertIn('id="startupError"', read("components/connect/ConnectScene.xml"))
+        self.assertIn('m.top.setFocus(true)', read("components/connect/ConnectScene.brs"))
+        self.assertIn('if mode = "connect" then scene.setFocus(true)', main)
+        self.assertIn('id="actionList"', read("components/connect/ConnectReceiver.xml"))
+        for index in range(5):
+            self.assertIn(f'id="actionRow{index}"', read("components/connect/ConnectReceiver.xml"))
+        self.assertIn('sub RenderActionButtons()', receiver)
+        self.assertIn('m.actionRings[i].visible = selected', receiver)
+        self.assertIn('m.actionBackgrounds[i].color = "0xFFD2A3FF"', receiver)
+        self.assertIn('m.actionBackgrounds[i].color = "0xB35600FF"', receiver)
+        self.assertIn('id="signInQr"', read("components/connect/ConnectReceiver.xml"))
+        self.assertIn('m.signInQr.uri = Net_QrUri(loginUrl)', receiver)
+        self.assertIn('https://roostertv.app/link', receiver)
+        self.assertIn('id: "signinRefresh"', receiver)
+        self.assertIn('m.handoffIndicator.visible = m.active <> invalid', receiver)
+        self.assertNotIn('MoveFocus(action)', receiver)
+        actions = receiver[receiver.index("sub RebuildActions()"):receiver.index("sub ActivateFocusedAction()")]
+        idle = actions[actions.index('else if m.view = "idle"'):actions.index('else if m.view = "pairing"')]
+        self.assertNotIn('id: "full"', idle)
+        self.assertIn('id: "fullInfo"', actions)
+        self.assertIn('m.view = "fullConfirm"', receiver)
+        self.assertIn('m.focusIndex = 1', receiver)
+        remote_navigation = receiver[receiver.index("function CmdNavigation"):receiver.index("function CmdOpenItem")]
+        self.assertIn('if action = "select" and m.view = "fullConfirm"', remote_navigation)
         # Hosted Connect playback hides the full app UI behind the player.
         self.assertIn('id="connectCover"', read("components/MainScene.xml"))
         scene = read("components/MainScene.brs")
@@ -246,6 +302,7 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn("params.profileId = ToInt(m.active.profileId, 0)", receiver)
         self.assertIn('Str_Of(m.active.ownerKind) = "member" and (Str_Of(m.active.sourceMode) = "tv" or Str_Of(m.active.sourceMode) = "local")', receiver)
         self.assertIn("Connect_LocalProfileEventId()", receiver)
+        self.assertIn('fields["profileId"] = ToInt(params.profileId, 0)', connect)
         send_start = receiver.index("sub SendEvent")
         send_end = receiver.index("sub ClearPlayer")
         send_block = receiver[send_start:send_end]
@@ -283,6 +340,62 @@ class ConnectPackageTests(unittest.TestCase):
         signin = receiver[receiver.index('if tag = "signInPoll"'):receiver.index('if tag = "event"')]
         self.assertIn("m.anonymousOnly = false", signin)
 
+    def test_guest_code_reopens_missing_session_and_reports_failure(self):
+        receiver = read("components/connect/ConnectReceiver.brs")
+        request = receiver[receiver.index("sub RequestPairCode()"):receiver.index("sub CancelPairing")]
+        self.assertIn("if m.session = invalid or Connect_Session() = invalid", request)
+        self.assertIn("m.pendingPair = true", request)
+        self.assertIn("StartOpen()", request)
+        self.assertIn('QueueSend("issueChallenge", {}, "issueChallenge")', request)
+        opened = receiver[receiver.index("sub HandleOpenResult"):receiver.index("' ---- Sign-in helpers")]
+        self.assertIn("if m.pendingPair", opened)
+        self.assertIn('QueueSend("issueChallenge", {}, "issueChallenge")', opened)
+        self.assertIn("m.pendingPair = false", opened)
+        challenge = receiver[receiver.index('if tag = "issueChallenge"'):receiver.index('if tag = "advance"')]
+        self.assertIn('errorCode = "AUTH_REQUIRED" and m.pairReopenAttempts = 0', challenge)
+        self.assertIn('m.statusLine = "Can\'t make a code"', challenge)
+        self.assertIn('m.bodyText = Connect_Message(result)', challenge)
+
+    def test_connect_requests_preserve_case_sensitive_json_fields(self):
+        connect = read("components/Connect.brs")
+        self.assertIn("Connect_CanonicalBody(body), timeoutMs", connect)
+        canonical = connect[connect.index("function Connect_CanonicalBody"):connect.index("function Connect_Mutate")]
+        for field in ["requestId", "receiverId", "installationId", "installationSecret", "buildId", "exactLookupKinds", "streamInfoFields", "waitMs", "sessionId"]:
+            self.assertIn(f'"{field}"', canonical)
+        self.assertIn("output.SetModeCaseSensitive()", canonical)
+        self.assertIn("output[correct] = Connect_CanonicalBody(value[key])", canonical)
+
+    def test_roku_receiver_advertises_device_name(self):
+        connect = read("components/Connect.brs")
+        name = connect[connect.index("function Connect_ReceiverName"):connect.index("sub Connect_SetTvName")]
+        self.assertIn("device.GetFriendlyName()", name)
+        self.assertIn("device.GetModelDisplayName()", name)
+        self.assertIn('"Roku - " + detail', name)
+        self.assertIn("name: Connect_ReceiverName()", connect)
+
+    def test_account_handoff_keeps_scoped_media_headers_and_bounds_opening(self):
+        receiver = read("components/connect/ConnectReceiver.brs")
+        headers = receiver[receiver.index("function HostHeaders"):receiver.index("function StreamFormat")]
+        for name in ["authorization", "referer", "user-agent", "x-"]:
+            self.assertIn(name, headers)
+        self.assertIn("out.Count() >= 8", headers)
+        playback = read("components/Playback.brs")
+        stall = playback[playback.index("sub onStallTimer()"):playback.index("sub Watched_Finish()")]
+        self.assertIn("m.ctx.launchedAt.TotalMilliseconds() >= 45000", stall)
+        self.assertIn('Play_Fail(0, "The TV could not open this stream within 45 seconds.")', stall)
+        self.assertIn('hostNotice = { type: "playerError", state: "error", message: text }', playback)
+        self.assertIn('message = Str_Of(notice.message)', receiver)
+
+    def test_native_handoff_does_not_wait_for_network_queue_or_old_screen_close(self):
+        receiver = read("components/connect/ConnectReceiver.brs")
+        tick = receiver[receiver.index("sub onTick()"):receiver.index("' ---- Inbox and commands")]
+        self.assertIn("if m.handoff <> invalid and not m.hosted", tick)
+        self.assertNotIn("not m.sending and m.sendQueue.Count() = 0", tick.split("m.top.openFullRequested = true")[0])
+        main = read("source/main.brs")
+        loop = main[main.index("while true"):main.index('sceneName = "ConnectScene"')]
+        self.assertIn('port = CreateObject("roMessagePort")', loop)
+        self.assertIn("screen.SetMessagePort(port)", loop)
+
     def test_connect_files_have_balanced_routines_and_valid_xml(self):
         import re
         import xml.etree.ElementTree as ET
@@ -310,9 +423,11 @@ class ConnectPackageTests(unittest.TestCase):
         main = read("source/main.brs")
         main_scene = read("components/MainScene.brs")
         playback = read("components/Playback.brs")
-        # Both products hand Connect playback to the full Nuvio player.
-        self.assertIn('if Connect_PlayerSceneName() <> ""', receiver)
-        self.assertIn("return HandoffToFull(gen, url, contentType, startMs)", receiver)
+        # Packaged builds hand the authorized stream to RoosterTV PlayerScreen.
+        self.assertIn('return HandoffToFull(gen, url, contentType, startMs)', receiver)
+        self.assertIn('print "CONNECT_DIAG direct player begin', receiver)
+        self.assertIn('if headers.Count() > 0 then content.HttpHeaders = headers', receiver)
+        self.assertIn('m.video.control = "play"', receiver)
         connect = read("components/Connect.brs")
         self.assertIn("function Connect_PlayerSceneName() as string", connect)
         self.assertIn('connect_player_scene', connect)
@@ -333,7 +448,7 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('m.top.hostCommand = {', receiver)
         self.assertIn("m.top.exitToConnect = true", receiver)
         self.assertIn("sub onHostNotice()", receiver)
-        self.assertIn('blocked = { authorization: true, "proxy-authorization": true, cookie: true, "set-cookie": true }', receiver)
+        self.assertIn('allowed = key = "authorization" or key = "referer" or key = "user-agent" or Left(key, 2) = "x-"', receiver)
         for field in ["connectPlayback", "hostCommand", "hostNotice", "exitToConnect", "overlayActive"]:
             self.assertIn('id="%s"' % field, receiver_xml)
         self.assertIn('id="fullConnectPlayback"', scene_xml)
@@ -359,7 +474,10 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn("RenderHosted()", receiver)
         self.assertIn("m.top.overlayActive = true", receiver)
         self.assertIn("m.top.overlayActive = false", receiver)
-        self.assertNotIn("if m.hosted then return", receiver)
+        self.assertIn("return PlayInScene(gen, url, contentType, startMs)", receiver)
+        scene = (ROOT / "components/connect/ConnectScene.brs").read_text(encoding="utf-8")
+        self.assertIn('CreateObject("roSGNode", "PlayerScreen")', scene)
+        self.assertIn("m.receiver.playbackVideo = m.player.video", scene)
         self.assertNotIn("Host_NextAutoAllowed", receiver)
         # The full scene drops player focus and forwards keys while the overlay is shown.
         self.assertIn('recv.observeField("overlayActive", "onConnectOverlayChange")', main_scene)
@@ -374,12 +492,12 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn("components/MainScene.brs", files)
         self.assertIn("components/Playback.brs", files)
         self.assertIn("components/views/PlayerScreen.brs", files)
-        self.assertIn('not m.hosted and not m.sending', receiver)
+        self.assertIn('m.handoff <> invalid and not m.hosted', receiver)
         self.assertIn("function Connect_OnlyBuild() as boolean", main_scene)
         self.assertIn('if Connect_OnlyBuild() and m.connectReq = invalid', main_scene)
         self.assertIn("playerScene", main)
         self.assertIn("connect_player_scene", main)
-        self.assertIn("allowSwitch = product = \"full\" or type(pendingPlayback) = \"roAssociativeArray\"", main)
+        self.assertIn('allowSwitch = type(pendingPlayback) = "roAssociativeArray"', main)
         # The hosted receiver leaves the player scene when the session ends.
         end_block = receiver[receiver.index('if tag = "end"'):receiver.index('if tag = "profileSelected"')]
         self.assertIn("m.top.exitToConnect = true", end_block)

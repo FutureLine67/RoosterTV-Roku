@@ -10,6 +10,7 @@
         <field id="active" type="boolean" onChange="onActive" />
         <field id="event" type="assocarray" alwaysNotify="true" />
         <field id="partyEnabled" type="boolean" value="false" />
+        <field id="connectMode" type="boolean" value="false" />
         <field id="partyText" type="string" onChange="onPartyText" />
         <field id="logo" type="string" onChange="onLogo" />
         <field id="metaPatch" type="assocarray" onChange="onMetaPatch" />

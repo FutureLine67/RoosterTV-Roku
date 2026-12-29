@@ -8,6 +8,9 @@
         <field id="externalHint" type="boolean" alwaysNotify="true" onChange="onExternalHint" />
         <field id="deepLinkHint" type="boolean" alwaysNotify="true" onChange="onDeepLinkHint" />
         <field id="connectPlayback" type="assocarray" alwaysNotify="true" />
+        <field id="playbackVideo" type="node" onChange="onPlaybackVideo" />
+        <field id="playerCommand" type="assocarray" alwaysNotify="true" />
+        <field id="playerClosed" type="boolean" alwaysNotify="true" onChange="onPlayerClosed" />
         <field id="hostCommand" type="assocarray" alwaysNotify="true" />
         <field id="hostNotice" type="assocarray" alwaysNotify="true" onChange="onHostNotice" />
         <field id="exitToConnect" type="boolean" alwaysNotify="true" />
@@ -22,14 +25,21 @@
         <Video id="video" translation="[0, 0]" width="1920" height="1080" visible="false" enableUI="false" enableTrickPlay="false" />
         <Group id="uiLayer">
             <Rectangle id="bg" width="1920" height="1080" color="0x0C0C0FFF" />
-            <Label id="brand" text="Rooster TV Connect" translation="[120, 70]" width="1680" height="60" font="font:LargeBoldSystemFont" color="0xF2F4F7FF" />
+            <Rectangle id="playerScrim" translation="[0, 740]" width="1920" height="340" color="0x0C0C0FDD" visible="false" />
+            <Poster id="brandMark" uri="pkg:/images/logo_mark.png" translation="[120, 64]" width="64" height="64" loadDisplayMode="scaleToFit" />
+            <Label id="brand" text="Rooster TV Connect" translation="[206, 70]" width="1594" height="60" font="font:LargeBoldSystemFont" color="0xF2F4F7FF" />
             <Label id="tvName" text="" translation="[120, 140]" width="1680" height="50" font="font:MediumSystemFont" color="0x9AA7B4FF" />
             <Label id="status" text="" translation="[120, 210]" width="1680" height="70" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
-            <Label id="body" text="" translation="[120, 300]" width="1600" height="220" wrap="true" font="font:MediumSystemFont" color="0xC7D0DAFF" />
-            <Label id="code" text="" translation="[120, 500]" width="1680" height="120" font="font:LargeBoldSystemFont" color="0xFF8A00FF" />
-            <Group id="nowCard" visible="false" translation="[120, 560]">
+            <Label id="body" text="" translation="[120, 310]" width="770" height="480" maxLines="11" wrap="true" font="font:MediumSystemFont" color="0xC7D0DAFF" />
+            <Label id="code" text="" translation="[120, 560]" width="770" height="120" font="font:LargeBoldSystemFont" color="0xFF8A00FF" />
+            <Group id="signInQrPanel" translation="[1080, 225]" visible="false">
+                <Rectangle width="460" height="460" color="0xFFFFFFFF" />
+                <Poster id="signInQr" translation="[20, 20]" width="420" height="420" loadWidth="420" loadHeight="420" loadDisplayMode="scaleToFit" />
+                <Label text="Scan to sign in on your phone" translation="[0, 476]" width="460" height="48" horizAlign="center" font="font:SmallSystemFont" color="0xC7D0DAFF" />
+            </Group>
+            <Group id="nowCard" visible="false" translation="[120, 790]">
                 <Rectangle width="590" height="230" color="0x20242DFA" />
-                <Image id="nowArtwork" translation="[20, 20]" width="130" height="185" loadDisplayMode="scaleToFit" visible="false" />
+                <Poster id="nowArtwork" translation="[20, 20]" width="130" height="185" loadDisplayMode="scaleToFit" visible="false" />
                 <Label id="nowFallback" text="Rooster TV" translation="[28, 82]" width="115" height="50" font="font:SmallBoldSystemFont" color="0xFF8A00FF" />
                 <Label id="nowTitle" translation="[175, 24]" width="385" height="75" maxLines="2" wrap="true" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" />
                 <Label id="nowState" translation="[175, 106]" width="385" height="40" font="font:SmallSystemFont" color="0xC7D0DAFF" />
@@ -37,8 +47,15 @@
                 <Rectangle id="nowProgress" translation="[175, 164]" width="0" height="8" color="0xFF8A00FF" />
                 <Label id="nowTime" translation="[175, 185]" width="385" height="30" font="font:SmallSystemFont" color="0xC7D0DAFF" />
             </Group>
-            <Label id="focusLabel" text="" translation="[120, 760]" width="1680" height="70" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
-            <Label id="hint" text="" translation="[120, 940]" width="1680" height="70" wrap="true" font="font:SmallSystemFont" color="0x8E9AA6FF" />
+            <Group id="actionList" translation="[1000, 275]">
+                <Group id="actionRow0"><Rectangle id="actionRing0" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg0" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText0" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+                <Group id="actionRow1" translation="[0, 108]"><Rectangle id="actionRing1" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg1" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText1" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+                <Group id="actionRow2" translation="[0, 216]"><Rectangle id="actionRing2" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg2" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText2" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+                <Group id="actionRow3" translation="[0, 324]"><Rectangle id="actionRing3" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg3" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText3" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+                <Group id="actionRow4" translation="[0, 432]"><Rectangle id="actionRing4" width="780" height="92" color="0xFF8A00FF" visible="false" /><Rectangle id="actionBg4" translation="[4, 4]" width="772" height="84" color="0x191D23FF" /><Label id="actionText4" translation="[28, 23]" width="724" height="50" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" /></Group>
+            </Group>
+            <Label id="focusLabel" text="" translation="[120, 850]" width="1680" height="70" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" visible="false" />
+            <Label id="hint" text="" translation="[120, 944]" width="1680" height="60" wrap="true" font="font:SmallSystemFont" color="0x8E9AA6FF" />
             <Group id="promptPanel" visible="false">
                 <Rectangle width="1600" height="420" translation="[120, 300]" color="0x18212BFF" />
                 <Label id="promptLabel" text="" translation="[170, 340]" width="1500" height="180" wrap="true" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
@@ -51,9 +68,9 @@
                 <Label id="upNextHint" text="" translation="[740, 900]" width="1020" height="60" wrap="true" font="font:SmallSystemFont" color="0x9AA7B4FF" />
             </Group>
         </Group>
-        <Group id="handoffIndicator" translation="[1340, 52]">
-            <Rectangle id="handoffBadge" width="450" height="56" color="0xB35600EC" />
-            <Label id="handoffText" text="Rooster TV Connect · Handoff on" translation="[16, 10]" width="420" height="40" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" />
+        <Group id="handoffIndicator" translation="[1430, 52]" visible="false">
+            <Rectangle id="handoffBadge" width="360" height="56" color="0xB35600EC" />
+            <Label id="handoffText" text="Phone playback" translation="[16, 10]" width="328" height="40" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" />
         </Group>
         <ConnectTask id="pollTask" />
         <ConnectTask id="sendTask" />

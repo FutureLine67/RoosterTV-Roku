@@ -152,6 +152,20 @@ function Connect_TvName() as string
     return "Rooster TV"
 end function
 
+function Connect_ReceiverName() as string
+    saved = Connect_RegRead("tvName")
+    if IsStr(saved) and saved.Trim() <> "" then return Left(saved.Trim(), 64)
+    device = CreateObject("roDeviceInfo")
+    detail = ""
+    if device <> invalid
+        detail = Str_Of(device.GetFriendlyName()).Trim()
+        if detail = "" then detail = Str_Of(device.GetModelDisplayName()).Trim()
+    end if
+    if detail = "" then return "Roku"
+    if LCase(Left(detail, 4)) = "roku" then return Left(detail, 64)
+    return Left("Roku - " + detail, 64)
+end function
+
 sub Connect_SetTvName(name as string)
     clean = name.Trim()
     if clean = "" then return
@@ -224,7 +238,9 @@ function Connect_ApiCall(method as string, path as string, token as string, body
     headers = { Accept: "application/json" }
     if token <> "" then headers.Authorization = "Bearer " + token
     url = Connect_ApiBase() + "/" + path
-    r = Http_Request(method, url, headers, body, timeoutMs)
+    ' BrightScript property-style AA keys may lose their case on some Roku OS
+    ' versions. The service validates JSON field names case-sensitively.
+    r = Http_Request(method, url, headers, Connect_CanonicalBody(body), timeoutMs)
     envelope = invalid
     if r.json <> invalid then envelope = r.json
     if type(envelope) <> "roAssociativeArray" and IsStr(r.body) and r.body <> ""
@@ -248,6 +264,43 @@ function Connect_ApiCall(method as string, path as string, token as string, body
         error: { code: "UNAVAILABLE", message: message, retryable: true, retryAfterMs: 2000 },
         serverTimeMs: 0, requestId: ""
     }
+end function
+
+function Connect_CanonicalBody(value as dynamic) as dynamic
+    kind = type(value)
+    if kind = "roArray"
+        items = []
+        for each item in value
+            items.Push(Connect_CanonicalBody(item))
+        end for
+        return items
+    end if
+    if kind <> "roAssociativeArray" then return value
+    canonicalKeys = [
+        "requestId", "receiverId", "generation", "installationId", "installationSecret", "buildId", "appVersion",
+        "exactLookupKinds", "handoffKinds", "streamInfoFields", "verificationLevel", "controllerId", "challengeId",
+        "qrHandle", "profileName", "afterId", "receiptIds", "leaseId", "occupancyRevision", "viewerRef", "profileId",
+        "mediaRef", "nextRef", "positionMs", "audioLanguage", "subtitleLanguage", "sessionId", "itemId", "durationMs",
+        "audioTrackId", "subtitleTrackId", "trackId", "trackRevision", "qualityId", "screenRevision", "lastRevision",
+        "waitMs", "eventSeq", "commandId", "pendingId", "promptNonce", "localConsent", "observedAtMs", "transferRef",
+        "mediaAccessId", "contentType", "videoId", "catalogId", "stationId", "programRef", "startUtcMs", "endUtcMs",
+        "artworkUrl", "nextOffered", "nextDismissed", "expectedItemId", "expectedSessionId", "stateRevision",
+        "targetControllerId", "previewUrl", "startMs", "guestGate", "ownerKind", "sourceMode", "profileIndex"
+    ]
+    output = CreateObject("roAssociativeArray")
+    output.SetModeCaseSensitive()
+    for each key in value
+        correct = key
+        lower = LCase(key)
+        for each candidate in canonicalKeys
+            if LCase(candidate) = lower
+                correct = candidate
+                exit for
+            end if
+        end for
+        output[correct] = Connect_CanonicalBody(value[key])
+    end for
+    return output
 end function
 
 function Connect_Mutate(path as string, token as string, fields as object, timeoutMs as integer) as object
@@ -376,7 +429,7 @@ function Connect_Open(foreground as boolean, anonymousOnly = false as boolean) a
         installationId: proof.id, installationSecret: proof.secret,
         buildId: "roku-" + Str_Of(Connect_Manifest()["major_version"]) + "." + Str_Of(Connect_Manifest()["minor_version"]) + "." + Str_Of(Connect_Manifest()["build_version"]),
         platform: "roku", product: "roku-" + product, edition: edition,
-        name: Connect_TvName(), capabilities: Connect_Capabilities(), foreground: foreground,
+        name: Connect_ReceiverName(), capabilities: Connect_Capabilities(), foreground: foreground,
         namespace: "roku-" + product
     }
     token = ""
@@ -485,6 +538,7 @@ function Connect_DispatchTask(mode as string, params as object) as object
         if params.DoesExist("trackRevision") then fields["trackRevision"] = ToInt(params.trackRevision, 0)
         if params.DoesExist("audioTrackId") and params.audioTrackId <> invalid then fields["audioTrackId"] = Str_Of(params.audioTrackId)
         if params.DoesExist("subtitleTrackId") and params.subtitleTrackId <> invalid then fields["subtitleTrackId"] = Str_Of(params.subtitleTrackId)
+        if params.DoesExist("profileId") and ToInt(params.profileId, 0) > 0 then fields["profileId"] = ToInt(params.profileId, 0)
         return Connect_ReceiverCall("events", fields, timeoutMs)
     end if
     if mode = "end" then
@@ -637,7 +691,7 @@ function Connect_CleanTitle(value as dynamic) as string
     return Left(out.Trim(), 120)
 end function
 
-function Connect_ValidateExactMapping(key as string, entry as dynamic, currentMs as double) as object
+function Connect_ValidateExactMapping(key as string, entry as dynamic, atMs as double) as object
     if not Connect_ValidContentKey(key) or type(entry) <> "roAssociativeArray" then return { ok: false }
     allowed = { url: true, contentType: true, title: true, expiresAtMs: true }
     for each field in entry
@@ -654,18 +708,18 @@ function Connect_ValidateExactMapping(key as string, entry as dynamic, currentMs
     end if
     if entry.DoesExist("expiresAtMs") and entry.expiresAtMs <> invalid
         expiresAtMs = Connect_Num(entry.expiresAtMs, 0)
-        if expiresAtMs <= 0 or expiresAtMs <= currentMs then return { ok: false }
+        if expiresAtMs <= 0 or expiresAtMs <= atMs then return { ok: false }
     end if
     return { ok: true, url: url, contentType: contentType, title: Connect_CleanTitle(entry.title) }
 end function
 
-function Connect_ValidExactTable(raw as dynamic, currentMs as double) as object
+function Connect_ValidExactTable(raw as dynamic, atMs as double) as object
     table = {}
     count = 0
     if type(raw) = "roAssociativeArray"
         for each key in raw
             if count < 500
-                checked = Connect_ValidateExactMapping(Str_Of(key), raw[key], currentMs)
+                checked = Connect_ValidateExactMapping(Str_Of(key), raw[key], atMs)
                 if checked.ok
                     table[Str_Of(key)] = checked
                     count = count + 1
@@ -686,7 +740,7 @@ function Connect_ValidExactTable(raw as dynamic, currentMs as double) as object
                     seen[key] = true
                     entry = { url: item.url, contentType: item.contentType, title: item.title }
                     if item.DoesExist("expiresAtMs") then entry.expiresAtMs = item.expiresAtMs
-                    checked = Connect_ValidateExactMapping(key, entry, currentMs)
+                    checked = Connect_ValidateExactMapping(key, entry, atMs)
                     if checked.ok
                         table[key] = checked
                         count = count + 1

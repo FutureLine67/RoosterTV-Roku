@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Build the two Roku Connect products.
+"""Build Roku Connect release artifacts.
 
 Products (built from the same checkout, different manifests):
-    connect  -> dist/roostertv-roku-connect.zip       (Connect only: ships the
-                full app code and player for Connect playback, hides the full
-                app UI and has no full-app entry)
-    full     -> dist/roostertv-roku-connect-full.zip  (receiver + full app)
+    connect  -> dist/roostertv-roku-connect.zip
+    full     -> dist/roostertv-roku-connect-full.zip (legacy artifact name)
 
 Both products cold-launch ConnectScene and play Connect items in the full
-Nuvio player. The Connect-only manifest has no full-app scene or button label;
-it only names the player scene used for Connect playback.
+native player. Both launch Connect; the full app requires a local, two-step
+choice in the Connect device screen.
 """
 
 import argparse
@@ -24,20 +22,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DIST = os.path.join(ROOT, "dist")
 PKG_REF = re.compile(r"pkg:/([A-Za-z0-9_./+-]+)")
 
-# Manifest lines for the Connect-only product. It ships the full player scene
-# but no full-app scene, fallback or button label.
+# Both artifact names have the same Connect-first behavior.
 CONNECT_ONLY_MANIFEST = [
-    "connect_product=connect",
+    "title=Rooster TV Connect",
+    "subtitle=Connect a phone or remote to this Roku",
+    "connect_product=full",
     "connect_player_scene=MainScene",
     "connect_player_fallback=MainSceneBase",
-]
-
-FULL_MANIFEST = [
-    "connect_product=full",
     "connect_full_scene=MainScene",
     "connect_full_fallback=MainSceneBase",
     "connect_full_label=Open full Rooster TV",
+    "public_store=1",
 ]
+
+FULL_MANIFEST = [line for line in CONNECT_ONLY_MANIFEST if not line.startswith("public_store=")] + ["public_store=0"]
 
 REQUIRED_CONNECT = [
     "manifest",
@@ -78,7 +76,8 @@ def read_manifest():
 
 def manifest_with(text, extra_lines):
     newline = "\r\n" if "\r\n" in text else "\n"
-    body = text.rstrip("\r\n") + newline
+    override_keys = {line.split("=", 1)[0] for line in extra_lines if "=" in line}
+    body = newline.join(line for line in text.splitlines() if line.split("=", 1)[0].strip() not in override_keys) + newline
     for line in extra_lines:
         body += line + newline
     return body
@@ -128,12 +127,14 @@ def check_connect_only(files, manifest_text):
         if required not in files:
             ok = fail("connect-only package is missing " + required)
     keys = manifest_keys(manifest_text)
-    if keys.get("connect_product") != "connect":
-        ok = fail("connect-only manifest connect_product is not connect")
+    if keys.get("connect_product") != "full":
+        ok = fail("Connect manifest must enable intentional full-app entry")
+    if keys.get("public_store") != "1":
+        ok = fail("restricted Connect manifest must limit add-on resources")
     if keys.get("connect_player_scene") != "MainScene":
         ok = fail("connect-only manifest connect_player_scene is not MainScene")
-    if "connect_full_scene" in keys or "connect_full_fallback" in keys or "connect_full_label" in keys:
-        ok = fail("connect-only manifest contains full-app entry keys")
+    if keys.get("connect_full_scene") != "MainScene" or keys.get("connect_full_label") != "Open full Rooster TV":
+        ok = fail("Connect manifest is missing the intentional full-app entry")
     return check_refs_against(files, "connect-only") and ok
 
 
@@ -145,6 +146,8 @@ def check_full(files, manifest_text):
     keys = manifest_keys(manifest_text)
     if keys.get("connect_product") != "full":
         ok = fail("combined manifest connect_product is not full")
+    if keys.get("public_store") != "0":
+        ok = fail("unrestricted Connect manifest must allow all add-on resources")
     if keys.get("connect_full_scene") != "MainScene":
         ok = fail("combined manifest connect_full_scene is not MainScene")
     if keys.get("connect_full_label") != "Open full Rooster TV":
@@ -212,7 +215,7 @@ def main():
     if not ok:
         print("Connect product check failed")
         return 1
-    print("check ok: connect-only %d files; combined %d files" % (len(connect_files), len(full_app_files)))
+    print("check ok: Connect-first %d files; legacy-named Connect-first %d files" % (len(connect_files), len(full_app_files)))
     if args.check:
         return 0
 
@@ -230,10 +233,10 @@ def main():
                 if "components/MainScene.brs" not in stored or "components/views/PlayerScreen.xml" not in stored:
                     return 1 if fail("connect-only ZIP is missing the full player files") else 1
                 keys = manifest_keys(archive.read("manifest").decode("utf-8"))
-                if keys.get("connect_product") != "connect" or keys.get("connect_player_scene") != "MainScene":
+                if keys.get("connect_product") != "full" or keys.get("connect_player_scene") != "MainScene":
                     return 1 if fail("connect-only ZIP manifest is wrong") else 1
-                if "connect_full_scene" in keys or "connect_full_label" in keys:
-                    return 1 if fail("connect-only ZIP manifest exposes the full app") else 1
+                if keys.get("connect_full_scene") != "MainScene":
+                    return 1 if fail("Connect ZIP is missing the intentional full-app entry") else 1
             else:
                 if "components/MainScene.brs" not in stored or "components/views/PlayerScreen.xml" not in stored:
                     return 1 if fail("combined ZIP is missing full-app files") else 1

@@ -8,6 +8,7 @@ sub Main(args as dynamic)
     end if
 
     manifest = Main_Manifest()
+    print "CONNECT_DIAG build="; Main_Meta(manifest, "major_version"); "."; Main_Meta(manifest, "minor_version"); "."; Main_Meta(manifest, "build_version")
     product = LCase(Main_Meta(manifest, "connect_product"))
     lanOnly = product = "full" and LCase(Main_Meta(manifest, "connect_lan_only")) = "true"
     fullScene = ""
@@ -44,6 +45,13 @@ sub Main(args as dynamic)
     devInfo.EnableLowGeneralMemoryEvent(true)
 
     while true
+        ' Use a fresh port for each screen. Closing the previous screen posts a
+        ' screen-closed event to its old port; that event must not terminate the
+        ' newly created native-player scene.
+        port = CreateObject("roMessagePort")
+        input.SetMessagePort(port)
+        if memMon <> invalid then memMon.SetMessagePort(port)
+        devInfo.SetMessagePort(port)
         screen = CreateObject("roSGScreen")
         screen.SetMessagePort(port)
         screen.getGlobalNode().addFields({ uiLang: lang, i18n: table })
@@ -66,8 +74,13 @@ sub Main(args as dynamic)
         end if
         if scene = invalid then return
         scene.observeField("exitApp", port)
+        if mode = "connect"
+            scene.observeField("openFullRequested", port)
+            scene.observeField("fullConnectPlayback", port)
+        end if
         if mode = "full" then scene.observeField("returnToConnect", port)
         screen.Show()
+        if mode = "connect" then scene.setFocus(true)
 
         if mode = "full"
             ' Connect-only builds only open the player scene for Connect playback,
@@ -103,30 +116,41 @@ sub Main(args as dynamic)
 
         leaving = false
         while not leaving
-            msg = wait(0, port)
+            msg = wait(250, port)
             msgType = type(msg)
+            pendingSwitch = false
+            if msg = invalid and mode = "connect" then pendingSwitch = scene.openFullRequested = true
             if msgType = "roSGScreenEvent"
                 if msg.IsScreenClosed()
                     if mode = "connect" then scene.shutdown = true
                     return
                 end if
-            else if msgType = "roSGNodeEvent"
-                field = msg.getField()
-                if field = "exitApp" and msg.getData() = true
+            else if msgType = "roSGNodeEvent" or pendingSwitch
+                field = "openfullrequested"
+                value = true
+                if msgType = "roSGNodeEvent"
+                    field = LCase(Main_Str(msg.getField()))
+                    value = msg.getData()
+                end if
+                flag = pendingSwitch
+                if type(value) = "Boolean" or type(value) = "roBoolean" then flag = value = true
+                if mode = "connect" then print "CONNECT_DIAG main node field="; field; " flag="; flag
+                if field = "exitapp" and flag
                     if mode = "connect" then scene.shutdown = true
                     screen.Close()
                     return
-                else if field = "openFullRequested" and mode = "connect" and msg.getData() = true
+                else if mode = "connect" and ((field = "openfullrequested" and flag) or field = "fullconnectplayback")
+                    print "CONNECT_DIAG main received native switch"
                     pendingDeep = scene.fullDeepLink
                     pendingExternal = scene.fullExternalInput
                     pendingPlayback = invalid
                     if scene.hasField("fullConnectPlayback")
                         candidate = scene.fullConnectPlayback
-                        if type(candidate) = "roAssociativeArray" and Main_Text(candidate.url) <> ""
+                        if type(candidate) = "roAssociativeArray" and Main_Str(candidate.url) <> ""
                             pendingPlayback = candidate
                         end if
                     end if
-                    allowSwitch = product = "full" or type(pendingPlayback) = "roAssociativeArray"
+                    allowSwitch = type(pendingPlayback) = "roAssociativeArray" or (product = "full" and field = "openfullrequested")
                     if allowSwitch
                         if type(pendingPlayback) = "roAssociativeArray"
                             ' Keep the receiver session open: the full player continues it.
@@ -136,13 +160,14 @@ sub Main(args as dynamic)
                         end if
                         mode = "full"
                         leaving = true
+                        print "CONNECT_DIAG closing Connect screen for native player"
                         screen.Close()
                     else
                         ' Connect-only builds never switch to the full app without playback.
                         pendingDeep = invalid
                         pendingExternal = invalid
                     end if
-                else if field = "returnToConnect" and mode = "full" and not lanOnly and msg.getData() = true
+                else if field = "returntoconnect" and mode = "full" and flag and not lanOnly
                     pendingPlayback = invalid
                     mode = "connect"
                     leaving = true
@@ -155,7 +180,11 @@ sub Main(args as dynamic)
                 if info <> invalid and info.contentId <> invalid
                     if mode = "full" then scene.deepLink = { contentId: info.contentId, mediaType: info.mediaType }
                 else if info <> invalid
-                    if mode = "full" or scene.hasField("externalInput") then scene.externalInput = info
+                    if mode = "full"
+                        scene.externalInput = info
+                    else if scene.hasField("externalInput")
+                        scene.externalInput = info
+                    end if
                 end if
             end if
         end while
@@ -163,16 +192,16 @@ sub Main(args as dynamic)
 end sub
 
 function Main_Meta(manifest as object, key as string) as string
-    value = Main_Text(manifest[key]).Trim()
+    value = Main_Str(manifest[key]).Trim()
     if value <> "" then return value
     info = CreateObject("roAppInfo")
-    if info <> invalid then return Main_Text(info.GetValue(key)).Trim()
+    if info <> invalid then return Main_Str(info.GetValue(key)).Trim()
     return ""
 end function
 
-function Main_Text(value as dynamic) as string
-    kind = Type(value)
-    if kind = "roString" or kind = "String" then return value
+function Main_Str(value as dynamic) as string
+    if value = invalid then return ""
+    if GetInterface(value, "ifString") <> invalid then return value
     return ""
 end function
 
