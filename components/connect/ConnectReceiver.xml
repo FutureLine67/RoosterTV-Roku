@@ -30,7 +30,7 @@
             <Label id="code" text="" translation="[120, 500]" width="1680" height="120" font="font:LargeBoldSystemFont" color="0xFF8A00FF" />
             <Group id="nowCard" visible="false" translation="[120, 560]">
                 <Rectangle width="590" height="230" color="0x20242DFA" />
-                <Image id="nowArtwork" translation="[20, 20]" width="130" height="185" loadDisplayMode="scaleToFit" visible="false" />
+                <Poster id="nowArtwork" translation="[20, 20]" width="130" height="185" loadDisplayMode="scaleToFit" visible="false" />
                 <Label id="nowFallback" text="Rooster TV" translation="[28, 82]" width="115" height="50" font="font:SmallBoldSystemFont" color="0xFF8A00FF" />
                 <Label id="nowTitle" translation="[175, 24]" width="385" height="75" maxLines="2" wrap="true" font="font:MediumBoldSystemFont" color="0xFFFFFFFF" />
                 <Label id="nowState" translation="[175, 106]" width="385" height="40" font="font:SmallSystemFont" color="0xC7D0DAFF" />

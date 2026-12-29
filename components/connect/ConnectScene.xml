@@ -12,4 +12,7 @@
         <field id="fullConnectPlayback" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/connect/ConnectScene.brs" />
+    <children>
+        <Label id="startupError" visible="false" text="Rooster TV Connect could not start. Reopen the channel or install the latest build." translation="[120, 430]" width="1680" height="180" wrap="true" font="font:MediumSystemFont" color="0xFFFFFFFF" />
+    </children>
 </component>

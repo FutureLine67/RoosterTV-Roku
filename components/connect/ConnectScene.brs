@@ -13,6 +13,9 @@ sub init()
         m.receiver.id = "connectReceiver"
         m.top.appendChild(m.receiver)
         m.receiver.observeField("openFullRequested", "onOpenFull")
+    else
+        errorLabel = m.top.findNode("startupError")
+        if errorLabel <> invalid then errorLabel.visible = true
     end if
     m.launchTimer = m.top.createChild("Timer")
     m.launchTimer.duration = 0.25

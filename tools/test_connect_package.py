@@ -137,6 +137,9 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn("returnToConnect", read("components/MainSceneBase.xml"))
         self.assertIn('if not Connect_OnlyBuild() and m.connectReq = invalid then startServer()', read("components/MainScene.brs"))
         self.assertIn('id="brandMark" uri="pkg:/images/logo_mark.png"', read("components/connect/ConnectReceiver.xml"))
+        self.assertIn('<Poster id="nowArtwork"', read("components/connect/ConnectReceiver.xml"))
+        self.assertNotIn('<Image ', read("components/connect/ConnectReceiver.xml"))
+        self.assertIn('id="startupError"', read("components/connect/ConnectScene.xml"))
         actions = receiver[receiver.index("sub RebuildActions()"):receiver.index("sub ActivateFocusedAction()")]
         idle = actions[actions.index('else if m.view = "idle"'):actions.index('else if m.view = "pairing"')]
         self.assertNotIn('id: "full"', idle)
