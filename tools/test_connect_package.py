@@ -331,6 +331,15 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('m.statusLine = "Can\'t make a code"', challenge)
         self.assertIn('m.bodyText = Connect_Message(result)', challenge)
 
+    def test_connect_requests_preserve_case_sensitive_json_fields(self):
+        connect = read("components/Connect.brs")
+        self.assertIn("Connect_CanonicalBody(body), timeoutMs", connect)
+        canonical = connect[connect.index("function Connect_CanonicalBody"):connect.index("function Connect_Mutate")]
+        for field in ["requestId", "receiverId", "installationId", "installationSecret", "buildId", "exactLookupKinds", "streamInfoFields", "waitMs", "sessionId"]:
+            self.assertIn(f'"{field}"', canonical)
+        self.assertIn("output.SetModeCaseSensitive()", canonical)
+        self.assertIn("output[correct] = Connect_CanonicalBody(value[key])", canonical)
+
     def test_connect_files_have_balanced_routines_and_valid_xml(self):
         import re
         import xml.etree.ElementTree as ET
