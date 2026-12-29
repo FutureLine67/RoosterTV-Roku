@@ -900,7 +900,7 @@ sub onVideoPosition()
             SendEvent(m.active.generation, "seekSettled", "playing", posMs, false)
         end if
         now = NowMs()
-        if now - m.lastRoutineAt >= 30000
+        if now - m.lastRoutineAt >= 5000
             m.lastRoutineAt = now
             SendEvent(m.active.generation, "playing", "playing", posMs, false)
         end if
@@ -2296,6 +2296,15 @@ sub HandleSendResult(tag as string, result as object, params as object)
         return
     end if
     if tag = "event"
+        if ok
+            if Str_Of(params.event) = "firstFrame"
+                print "CONNECT_DIAG first frame reported positionMs="; ToInt(params.positionMs, 0)
+            end if
+        else
+            code = "UNAVAILABLE"
+            if type(result.error) = "roAssociativeArray" then code = Str_Of(result.error.code)
+            print "CONNECT_DIAG position event failed code="; code
+        end if
         return
     end if
 end sub
