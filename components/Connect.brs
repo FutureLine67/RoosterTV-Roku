@@ -474,6 +474,7 @@ function Connect_DispatchTask(mode as string, params as object) as object
         if params.DoesExist("trackRevision") then fields["trackRevision"] = ToInt(params.trackRevision, 0)
         if params.DoesExist("audioTrackId") and params.audioTrackId <> invalid then fields["audioTrackId"] = Str_Of(params.audioTrackId)
         if params.DoesExist("subtitleTrackId") and params.subtitleTrackId <> invalid then fields["subtitleTrackId"] = Str_Of(params.subtitleTrackId)
+        if params.DoesExist("profileId") and ToInt(params.profileId, 0) > 0 then fields["profileId"] = ToInt(params.profileId, 0)
         return Connect_ReceiverCall("events", fields, timeoutMs)
     end if
     if mode = "end" then

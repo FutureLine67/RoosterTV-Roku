@@ -22,7 +22,8 @@
         <Video id="video" translation="[0, 0]" width="1920" height="1080" visible="false" enableUI="false" enableTrickPlay="false" />
         <Group id="uiLayer">
             <Rectangle id="bg" width="1920" height="1080" color="0x0C0C0FFF" />
-            <Label id="brand" text="Rooster TV Connect" translation="[120, 70]" width="1680" height="60" font="font:LargeBoldSystemFont" color="0xF2F4F7FF" />
+            <Poster id="brandMark" uri="pkg:/images/logo_mark.png" translation="[120, 64]" width="64" height="64" loadDisplayMode="scaleToFit" />
+            <Label id="brand" text="Rooster TV Connect" translation="[206, 70]" width="1594" height="60" font="font:LargeBoldSystemFont" color="0xF2F4F7FF" />
             <Label id="tvName" text="" translation="[120, 140]" width="1680" height="50" font="font:MediumSystemFont" color="0x9AA7B4FF" />
             <Label id="status" text="" translation="[120, 210]" width="1680" height="70" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
             <Label id="body" text="" translation="[120, 300]" width="1600" height="220" wrap="true" font="font:MediumSystemFont" color="0xC7D0DAFF" />

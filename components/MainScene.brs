@@ -211,7 +211,9 @@ sub init()
     m.playerVideo.observeField("state", "onPlayerVideoState")
     m.scrobbleState = ""
 
-    startServer()
+    ' The local full-app setup server is not part of a Connect receiver or
+    ' its native playback handoff.
+    if not Connect_OnlyBuild() and m.connectReq = invalid then startServer()
 
     applyTheme()
     if Connect_OnlyBuild() and m.connectReq = invalid
@@ -226,6 +228,7 @@ sub init()
         if m.connectCover <> invalid then m.connectCover.visible = true
         Launch_Done()
     else
+        if m.connectCover <> invalid then m.connectCover.visible = false
         if Auth_ShouldGate()
             Auth_Open("onboarding")
         else

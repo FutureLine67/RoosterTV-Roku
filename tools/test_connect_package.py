@@ -36,13 +36,13 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertTrue(package_connect.check_connect_only(files, manifest))
         self.assertFalse(package_connect.check_connect_only([f for f in files if f != "components/Playback.brs"], manifest))
 
-    def test_connect_only_rejects_full_app_entry_keys(self):
+    def test_connect_requires_intentional_full_app_entry(self):
         files = package_connect.connect_only_files()
-        bad_manifest = package_connect.manifest_with(read("manifest"), ["connect_product=connect", "connect_full_scene=MainScene"])
+        bad_manifest = package_connect.manifest_with(read("manifest"), ["connect_product=connect"])
         self.assertFalse(package_connect.check_connect_only(files, bad_manifest))
-        bad_label = package_connect.manifest_with(read("manifest"), package_connect.CONNECT_ONLY_MANIFEST + ["connect_full_label=Open full Rooster TV"])
+        bad_label = package_connect.manifest_with(read("manifest"), ["connect_full_label="])
         self.assertFalse(package_connect.check_connect_only(files, bad_label))
-        no_player = package_connect.manifest_with(read("manifest"), ["connect_product=connect"])
+        no_player = package_connect.manifest_with(read("manifest"), ["connect_player_scene="])
         self.assertFalse(package_connect.check_connect_only(files, no_player))
 
     def test_build_writes_two_distinct_products_and_manifest(self):
@@ -57,10 +57,13 @@ class ConnectPackageTests(unittest.TestCase):
             with zipfile.ZipFile(connect_zip) as archive:
                 names = set(archive.namelist())
                 manifest = archive.read("manifest").decode("utf-8")
-                self.assertIn("connect_product=connect", manifest)
+                self.assertIn("connect_product=full", manifest)
+                self.assertIn("title=Rooster TV Connect", manifest)
+                self.assertIn("subtitle=Connect a phone or remote to this Roku", manifest)
+                self.assertEqual(sum(line.startswith("title=") for line in manifest.splitlines()), 1)
                 self.assertIn("connect_player_scene=MainScene", manifest)
-                self.assertNotIn("connect_full_scene", manifest)
-                self.assertNotIn("connect_full_label", manifest)
+                self.assertIn("connect_full_scene=MainScene", manifest)
+                self.assertIn("connect_full_label=Open full Rooster TV", manifest)
                 self.assertIn("components/connect/ConnectReceiver.brs", names)
                 self.assertIn("components/Connect.brs", names)
                 self.assertIn("components/MainScene.brs", names)
@@ -96,8 +99,8 @@ class ConnectPackageTests(unittest.TestCase):
                     if product == "connect":
                         self.assertIn("components/MainScene.brs", names)
                         self.assertIn("components/views/PlayerScreen.xml", names)
-                        self.assertNotIn("connect_full_scene", manifest)
-                        self.assertNotIn("connect_full_label", manifest)
+                        self.assertIn("connect_full_scene=MainScene", manifest)
+                        self.assertIn("connect_full_label=Open full Rooster TV", manifest)
                     else:
                         self.assertIn("components/MainScene.brs", names)
                         self.assertIn("connect_full_scene=MainScene", manifest)
@@ -132,6 +135,16 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertNotIn("MainScene", main)
         self.assertIn("returnToConnect", read("components/MainScene.xml"))
         self.assertIn("returnToConnect", read("components/MainSceneBase.xml"))
+        self.assertIn('if not Connect_OnlyBuild() and m.connectReq = invalid then startServer()', read("components/MainScene.brs"))
+        self.assertIn('id="brandMark" uri="pkg:/images/logo_mark.png"', read("components/connect/ConnectReceiver.xml"))
+        actions = receiver[receiver.index("sub RebuildActions()"):receiver.index("sub ActivateFocusedAction()")]
+        idle = actions[actions.index('else if m.view = "idle"'):actions.index('else if m.view = "pairing"')]
+        self.assertNotIn('id: "full"', idle)
+        self.assertIn('id: "fullInfo"', actions)
+        self.assertIn('m.view = "fullConfirm"', receiver)
+        self.assertIn('m.focusIndex = 1', receiver)
+        remote_navigation = receiver[receiver.index("function CmdNavigation"):receiver.index("function CmdOpenItem")]
+        self.assertIn('if action = "select" and m.view = "fullConfirm"', remote_navigation)
         # Hosted Connect playback hides the full app UI behind the player.
         self.assertIn('id="connectCover"', read("components/MainScene.xml"))
         scene = read("components/MainScene.brs")
@@ -246,6 +259,7 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn("params.profileId = ToInt(m.active.profileId, 0)", receiver)
         self.assertIn('Str_Of(m.active.ownerKind) = "member" and (Str_Of(m.active.sourceMode) = "tv" or Str_Of(m.active.sourceMode) = "local")', receiver)
         self.assertIn("Connect_LocalProfileEventId()", receiver)
+        self.assertIn('fields["profileId"] = ToInt(params.profileId, 0)', connect)
         send_start = receiver.index("sub SendEvent")
         send_end = receiver.index("sub ClearPlayer")
         send_block = receiver[send_start:send_end]

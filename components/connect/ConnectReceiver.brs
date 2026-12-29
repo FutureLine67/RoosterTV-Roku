@@ -26,6 +26,7 @@ sub init()
     end if
     m.uiLayer = m.top.findNode("uiLayer")
     m.bg = m.top.findNode("bg")
+    m.brandMark = m.top.findNode("brandMark")
     m.brand = m.top.findNode("brand")
     m.tvName = m.top.findNode("tvName")
     m.status = m.top.findNode("status")
@@ -515,6 +516,9 @@ function CmdNavigation(action as string) as object
         end if
         return { status: "applied", result: { handled: false } }
     end if
+    if action = "select" and m.view = "fullConfirm"
+        return { status: "failed", error: { code: "NOT_ALLOWED", message: "Use the Roku remote to open the full app." } }
+    end if
     if action = "select" and m.prompts.Count() = 0
         ActivateFocusedAction()
         return { status: "applied", result: { handled: true } }
@@ -526,6 +530,10 @@ function CmdNavigation(action as string) as object
     if action = "back" and m.prompts.Count() = 0
         if m.view = "pairing"
             CancelPairing(false)
+        else if m.view = "fullConfirm"
+            m.view = "devices"
+            m.focusIndex = 0
+            Render()
         else if m.view = "devices" or m.view = "signin" or m.view = "profile"
             m.view = "idle"
             m.focusIndex = 0
@@ -991,6 +999,10 @@ sub onKeyInput()
     if key = "back"
         if m.view = "pairing"
             CancelPairing(false)
+        else if m.view = "fullConfirm"
+            m.view = "devices"
+            m.focusIndex = 0
+            Render()
         else if m.view = "devices" or m.view = "signin" or m.view = "profile"
             m.view = "idle"
             m.focusIndex = 0
@@ -1564,10 +1576,6 @@ sub RebuildActions()
         if Connect_AccountToken() = "" then acts.Push({ id: "signin", label: "Sign in" })
     else if m.view = "idle"
         acts.Push({ id: "pair", label: "Pair a guest" })
-        fullLabel = Connect_ManifestValue("connect_full_label")
-        if Connect_FullSceneName() <> "" and fullLabel <> ""
-            acts.Push({ id: "full", label: fullLabel })
-        end if
         acts.Push({ id: "devices", label: "Connected devices" })
         if Connect_AccountToken() = "" then acts.Push({ id: "signin", label: "Sign in" })
         if m.session = invalid then acts.Push({ id: "reconnect", label: "Reconnect TV" })
@@ -1578,7 +1586,11 @@ sub RebuildActions()
     else if m.view = "devices"
         acts.Push({ id: "endGuest", label: "End guest session" })
         acts.Push({ id: "removeTv", label: "Remove this TV" })
+        if Connect_FullSceneName() <> "" and not Connect_GuestGate() then acts.Push({ id: "fullInfo", label: "Open full Rooster TV..." })
         acts.Push({ id: "back", label: "Back" })
+    else if m.view = "fullConfirm"
+        acts.Push({ id: "full", label: "Open full Rooster TV" })
+        acts.Push({ id: "backDevices", label: "Stay in Connect" })
     else if m.view = "signin"
         acts.Push({ id: "signinCancel", label: "Cancel" })
     else if m.view = "profile"
@@ -1602,6 +1614,10 @@ sub ActivateFocusedAction()
     id = Str_Of(m.actions[m.focusIndex].id)
     if id = "pair" then
         StartPairing()
+    else if id = "fullInfo"
+        m.view = "fullConfirm"
+        m.focusIndex = 1
+        Render()
     else if id = "full"
         if Connect_FullSceneName() <> "" and not Connect_GuestGate()
             m.top.connectPlayback = invalid
@@ -1629,6 +1645,10 @@ sub ActivateFocusedAction()
         CancelPairing(true)
     else if id = "back"
         m.view = "idle"
+        m.focusIndex = 0
+        Render()
+    else if id = "backDevices"
+        m.view = "devices"
         m.focusIndex = 0
         Render()
     else if id = "endGuest"
@@ -1667,6 +1687,7 @@ sub Render()
         m.uiLayer.visible = m.overlayVisible or m.prompts.Count() > 0 or (m.active <> invalid and m.active.nextOffered)
         if m.active = invalid then return
         m.bg.visible = false
+        m.brandMark.visible = true
         m.brand.visible = true
         m.brand.text = "Rooster TV Connect"
         m.tvName.visible = true
@@ -1697,6 +1718,7 @@ sub Render()
     m.focusLabel.translation = [120, 760]
     m.uiLayer.visible = true
     m.bg.visible = true
+    m.brandMark.visible = true
     m.brand.visible = true
     m.brand.text = "Rooster TV Connect"
     m.tvName.visible = true
@@ -1709,6 +1731,7 @@ sub Render()
     RebuildActions()
     if m.view = "guest"
         m.bg.color = "0x000000FF"
+        m.brandMark.visible = false
         m.brand.visible = false
         m.tvName.visible = false
         m.status.text = "Guest"
@@ -1734,6 +1757,10 @@ sub Render()
         m.tvName.text = Connect_TvName()
         m.status.text = "Connected devices"
         m.body.text = DeviceText()
+    else if m.view = "fullConfirm"
+        m.tvName.text = Connect_TvName()
+        m.status.text = "Leave Connect?"
+        m.body.text = "The full Rooster TV app opens its own home screen and settings. Choose Open full Rooster TV to continue, or stay with Connect."
     else if m.view = "signin"
         m.tvName.text = Connect_TvName()
         m.status.text = "Sign in on TV"
@@ -1904,6 +1931,7 @@ sub RenderHosted()
     end if
     m.uiLayer.visible = true
     m.bg.visible = false
+    m.brandMark.visible = false
     m.brand.visible = false
     m.tvName.visible = false
     m.status.visible = false

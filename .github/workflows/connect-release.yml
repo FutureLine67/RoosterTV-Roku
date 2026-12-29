@@ -36,4 +36,4 @@ jobs:
           test -s dist/roostertv-roku-connect.zip
           test -s dist/roostertv-roku-connect-full.zip
           (cd dist && sha256sum roostertv-roku-connect.zip roostertv-roku-connect-full.zip > SHA256SUMS.txt)
-          gh release create "v${VERSION}" dist/roostertv-roku-connect.zip dist/roostertv-roku-connect-full.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "Rooster TV Roku ${VERSION}" --notes 'Connect receiver and settings updates. Automatic Next requires fresh controller confirmation and starts after the current item ends. Includes Connect-only and combined packages. Physical Roku playback verification remains outstanding.'
+          gh release create "v${VERSION}" dist/roostertv-roku-connect.zip dist/roostertv-roku-connect-full.zip dist/SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "Rooster TV Roku ${VERSION}" --notes 'Both artifacts launch Rooster TV Connect. The full app is available through a deliberate local choice under Connected devices. Automatic Next requires fresh controller confirmation. Physical Roku playback verification remains outstanding.'
