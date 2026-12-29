@@ -51,6 +51,7 @@ sub onPlayerCommand()
     url = Str_Of(cmd.url)
     if LCase(Left(url, 8)) <> "https://" then return
     print "CONNECT_DIAG same-screen PlayerScreen start"
+    m.player.connectMode = true
     m.player.loadDetails = false
     m.player.partyEnabled = false
     m.player.accent = "0xFF8A00FF"
@@ -58,6 +59,7 @@ sub onPlayerCommand()
         title: Str_Of(cmd.title), background: Str_Of(cmd.artworkUrl),
         videoId: Str_Of(cmd.videoId), resumeAt: 0,
         uiLang: "en", clock: true, pauseOverlay: true, skip: false,
+        onlyPreferred: false, stripSdh: false, customSubs: true,
         autoSkip: [], isSeries: false
     }
     m.player.visible = true
