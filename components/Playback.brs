@@ -1130,6 +1130,14 @@ sub Connect_BeginPlayback(host as object)
         epEpisode: -1
         failovers: 0
     }
+    if host.lan = true
+        m.ctx.kind = host.contentKind
+        m.ctx.metaId = host.metaId
+        m.ctx.epSeason = host.season
+        m.ctx.epEpisode = host.episode
+        m.ctx.watchedSaved = false
+        m.ctx.nextUpSaved = false
+    end if
     m.lastSaved = 0
     m.scrobbleState = ""
     m.extrasFor = vid

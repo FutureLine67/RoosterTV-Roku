@@ -10,6 +10,7 @@ function ConnectLanApplyPlayback(command as object, playback as object, video as
             state: video.state
             positionMs: Int(video.position * 1000)
             durationMs: Int(video.duration * 1000)
+            firstFrame: video.state = "playing" and video.position > 0
             live: playback.live = true
         } }
     end if

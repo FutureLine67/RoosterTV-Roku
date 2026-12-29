@@ -34,6 +34,7 @@ sub init()
     m.lanSession = CreateObject("roSGNode", "ConnectLanSession")
     m.top.AppendChild(m.lanSession)
     m.lanSession.video = m.playerVideo
+    m.lanSession.ObserveField("openRequest", "onLanOpenRequest")
     m.player.ObserveField("active", "onLanPlaybackChanged")
     m.player.ObserveField("info", "onLanPlaybackChanged")
     m.connectMode = false
@@ -1786,17 +1787,66 @@ sub onLanPlaybackChanged()
     if m.lanSession = invalid then return
     if m.connectMode = true or m.player.active <> true
         m.lanSession.playback = invalid
+        m.lanPlaybackKey = ""
         return
     end if
-    m.lanPlaybackCounter = m.lanPlaybackCounter + 1
     info = m.player.info
+    key = ""
+    if info <> invalid then key = Str_Of(info.videoId)
+    if m.lanSession.playback <> invalid and key = m.lanPlaybackKey then return
+    m.lanPlaybackKey = key
+    m.lanPlaybackCounter = m.lanPlaybackCounter + 1
     isLive = false
-    if info <> invalid then isLive = info.isLive = true
+    if m.ctx <> invalid then isLive = m.ctx.kind = "channel"
     m.lanSession.playback = {
         sessionId: "roku-local"
         itemId: "item-" + m.lanPlaybackCounter.ToStr()
         live: isLive
     }
+end sub
+
+sub onLanOpenRequest(event as object)
+    body = event.GetData()
+    if m.connectMode = true or m.player.active = true
+        m.lanSession.openResult = { status: "receiver_busy" }
+        return
+    end if
+    if Type(body) <> "roAssociativeArray"
+        m.lanSession.openResult = { status: "invalid_request" }
+        return
+    end if
+    url = Str_Of(body.streamUrl)
+    title = Str_Of(body.title)
+    id = Str_Of(body.contentId)
+    videoId = Str_Of(body.videoId)
+    kind = Str_Of(body.contentType)
+    season = ToInt(body.season, -1)
+    episode = ToInt(body.episode, -1)
+    position = ToInt(body.positionMs, -1)
+    httpsMedia = CreateObject("roRegex", "^https://[^/?#@\s]+([/?#][^\s]*)?$", "i")
+    if not httpsMedia.IsMatch(url) or title = "" or title.Len() > 256 or id = "" or id.Len() > 256 or position < 0
+        m.lanSession.openResult = { status: "unsupported_media" }
+        return
+    end if
+    if kind <> "movie" and kind <> "series" and kind <> "live"
+        m.lanSession.openResult = { status: "unsupported_media" }
+        return
+    end if
+    if (kind = "series" and (videoId = "" or season < 0 or episode < 1)) or (kind = "live" and position <> 0)
+        m.lanSession.openResult = { status: "unsupported_media" }
+        return
+    end if
+    if videoId = "" then videoId = id
+    if kind = "live" then kind = "channel"
+    if m.settingsOpen = true then closeSettings()
+    Connect_BeginPlayback({ url: url, title: title, videoId: videoId, startMs: position, lan: true, metaId: id, contentKind: kind, season: season, episode: episode })
+    onLanPlaybackChanged()
+    current = m.lanSession.playback
+    if current = invalid
+        m.lanSession.openResult = { status: "unavailable" }
+    else
+        m.lanSession.openResult = { status: "opening", sessionId: current.sessionId, itemId: current.itemId }
+    end if
 end sub
 
 sub onKeyboardButton()

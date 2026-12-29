@@ -5,6 +5,7 @@ sub init()
     m.task = invalid
     m.credential = invalid
     m.sequence = 0
+    m.awaitingOpen = false
 end sub
 
 sub disconnect()
@@ -15,6 +16,7 @@ sub disconnect()
         m.task = invalid
     end if
     m.credential = invalid
+    m.awaitingOpen = false
     m.top.status = "disconnected"
 end sub
 
@@ -66,9 +68,24 @@ sub onLanResponse(event as object)
             return
         end if
         m.sequence = body.seq
+        if body.command.type = "openItem"
+            m.awaitingOpen = true
+            m.top.openRequest = body.command.body
+            return
+        end if
         result = ConnectLanApplyPlayback(body.command, m.top.playback, m.top.video)
-        sendLanRequest("reply", { controllerId: m.credential.controllerId, token: m.credential.token, seq: m.sequence, result: result })
+        replyLanCommand(result)
         return
     end if
     m.timer.control = "start"
+end sub
+
+sub onOpenResult()
+    if not m.awaitingOpen or m.credential = invalid then return
+    m.awaitingOpen = false
+    replyLanCommand(m.top.openResult)
+end sub
+
+sub replyLanCommand(result as object)
+    sendLanRequest("reply", { controllerId: m.credential.controllerId, token: m.credential.token, seq: m.sequence, result: result })
 end sub

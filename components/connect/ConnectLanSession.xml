@@ -5,6 +5,8 @@
         <field id="video" type="node" />
         <field id="playback" type="assocarray" />
         <field id="status" type="string" />
+        <field id="openRequest" type="assocarray" alwaysNotify="true" />
+        <field id="openResult" type="assocarray" alwaysNotify="true" onChange="onOpenResult" />
         <function name="disconnect" />
     </interface>
     <children>
