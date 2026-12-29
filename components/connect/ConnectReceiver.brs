@@ -26,6 +26,7 @@ sub init()
     end if
     m.uiLayer = m.top.findNode("uiLayer")
     m.bg = m.top.findNode("bg")
+    m.playerScrim = m.top.findNode("playerScrim")
     m.brandMark = m.top.findNode("brandMark")
     m.brand = m.top.findNode("brand")
     m.tvName = m.top.findNode("tvName")
@@ -456,6 +457,7 @@ function HandleCommand(cmd as object) as object
     end if
     if action = "setPlaying"
         playing = args.playing = true
+        print "CONNECT_DIAG setPlaying requested="; playing; " videoState="; Str_Of(m.video.state)
         if playing
             ResumePlayback()
         else
@@ -473,6 +475,7 @@ function HandleCommand(cmd as object) as object
         if durationMs > 0 and targetMs > durationMs then targetMs = durationMs
         m.active.pendingSeekMs = targetMs
         m.active.seekSentAtMs = NowMs()
+        m.active.positionMs = targetMs
         m.video.seek = Connect_Seconds(targetMs)
         return { status: "applied", result: { positionMs: targetMs } }
     end if
@@ -802,6 +805,7 @@ sub onVideoState()
     if m.active = invalid then return
     gen = m.active.generation
     st = LCase(Str_Of(m.video.state))
+    print "CONNECT_DIAG direct video state="; st
     if st = "loading" or st = "buffering"
         if m.active.state <> "buffering" and m.active.state <> "opening"
             m.active.state = "buffering"
@@ -835,12 +839,15 @@ sub onVideoState()
             m.active.state = "playing"
             SendEvent(gen, "playing", "playing", positionMs, false)
         end if
+        if m.overlayVisible then Render()
         return
     end if
     if st = "paused"
         if m.active.state <> "paused"
             m.active.state = "paused"
+            m.overlayVisible = true
             SendEvent(gen, "paused", "paused", Connect_Millis(m.video.position), false)
+            Render()
         end if
         return
     end if
@@ -908,7 +915,7 @@ sub onVideoPosition()
     if m.active = invalid then return
     posMs = Connect_Millis(m.video.position)
     if posMs < 0 then return
-    m.active.positionMs = posMs
+    if m.active.pendingSeekMs < 0 then m.active.positionMs = posMs
     if m.nowCard <> invalid and m.nowCard.visible then RenderNowCard()
     if m.video.state = "playing" and m.active.watchConfirmed
         if m.active.state <> "playing"
@@ -920,8 +927,11 @@ sub onVideoPosition()
         end if
         if m.active.pendingSeekMs >= 0
             target = m.active.pendingSeekMs
-            m.active.pendingSeekMs = -1
-            SendEvent(m.active.generation, "seekSettled", "playing", posMs, false)
+            if Abs(posMs - target) <= 2500 or NowMs() - m.active.seekSentAtMs >= 5000
+                m.active.pendingSeekMs = -1
+                m.active.positionMs = posMs
+                SendEvent(m.active.generation, "seekSettled", "playing", posMs, false)
+            end if
         end if
         now = NowMs()
         if now - m.lastRoutineAt >= 5000
@@ -1084,12 +1094,19 @@ sub PlayerKey(key as string)
             return
         end if
         if key = "select"
-            ' Resume from the overlay.
-            m.overlayVisible = false
-            m.infoVisible = false
+            if LCase(Str_Of(m.video.state)) = "playing"
+                m.video.control = "pause"
+            else
+                ResumePlayback()
+            end if
             Render()
             return
         end if
+        if (key = "left" or key = "rewind") and m.active.seekable then SeekBy(-10000)
+        if (key = "right" or key = "fastforward") and m.active.seekable then SeekBy(10000)
+        if key = "play" then ResumePlayback()
+        if key = "pause" then m.video.control = "pause"
+        if key = "stop" then FinishActive("stopped", "ended")
         if key = "down" and m.infoVisible
             FinishActive("stopped", "ended")
             return
@@ -1097,14 +1114,8 @@ sub PlayerKey(key as string)
         return
     end if
     if key = "select"
-        state = LCase(Str_Of(m.video.state))
-        if state = "playing"
-            m.video.control = "pause"
-            m.overlayVisible = false
-        else
-            ResumePlayback()
-            m.overlayVisible = false
-        end if
+        m.overlayVisible = true
+        Render()
         return
     end if
     if key = "play"
@@ -1147,7 +1158,10 @@ sub SeekBy(deltaMs as double)
     durationMs = Connect_Millis(m.video.duration)
     if durationMs > 0 and target > durationMs then target = durationMs
     m.active.pendingSeekMs = target
+    m.active.seekSentAtMs = NowMs()
+    m.active.positionMs = target
     m.video.seek = Connect_Seconds(target)
+    RenderNowCard()
 end sub
 
 sub PromptKey(key as string)
@@ -1753,33 +1767,32 @@ sub Render()
         m.uiLayer.visible = m.overlayVisible or m.prompts.Count() > 0 or (m.active <> invalid and m.active.nextOffered)
         if m.active = invalid then return
         m.bg.visible = false
-        m.brandMark.visible = true
-        m.brand.visible = true
-        m.brand.text = "Rooster TV Connect"
-        m.tvName.visible = true
-        m.tvName.text = Str_Of(m.active.title)
-        m.status.visible = true
-        if m.active.state = "paused" then m.status.text = "Paused on TV"
-        if m.active.state = "playing" then m.status.text = "Playing on TV"
-        if m.active.state = "opening" or m.active.state = "buffering" then m.status.text = "Opening stream..."
-        m.body.visible = true
-        m.body.text = "Back closes this overlay. Select resumes. Stop ends playback."
-        m.focusLabel.translation = [120, 850]
+        m.playerScrim.visible = m.uiLayer.visible
+        m.brandMark.visible = false
+        m.brand.visible = false
+        m.tvName.visible = false
+        m.status.visible = false
+        m.body.visible = false
+        m.focusLabel.translation = [850, 810]
         RenderNowCard()
         m.code.visible = false
         m.focusLabel.visible = true
-        m.focusLabel.text = "> Resume"
+        if LCase(Str_Of(m.video.state)) = "playing" then m.focusLabel.text = "> Pause" else m.focusLabel.text = "> Resume"
         if m.infoVisible
+            m.body.visible = true
             m.body.text = InfoText()
         end if
         m.hint.visible = true
-        m.hint.text = m.hintText
+        m.hint.translation = [850, 905]
+        m.hint.text = "OK: pause/resume     Left/Right: 10 sec     Back: hide     Stop: end"
         m.promptPanel.visible = false
         RenderUpNext()
         if m.prompts.Count() > 0 then RenderPrompt()
         return
     end if
     m.video.visible = m.active <> invalid
+    m.playerScrim.visible = false
+    m.hint.translation = [120, 944]
     m.nowCard.visible = false
     m.actionList.visible = true
     m.actionList.translation = [1000, 275]

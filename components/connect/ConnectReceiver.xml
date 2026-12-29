@@ -22,6 +22,7 @@
         <Video id="video" translation="[0, 0]" width="1920" height="1080" visible="false" enableUI="false" enableTrickPlay="false" />
         <Group id="uiLayer">
             <Rectangle id="bg" width="1920" height="1080" color="0x0C0C0FFF" />
+            <Rectangle id="playerScrim" translation="[0, 740]" width="1920" height="340" color="0x0C0C0FDD" visible="false" />
             <Poster id="brandMark" uri="pkg:/images/logo_mark.png" translation="[120, 64]" width="64" height="64" loadDisplayMode="scaleToFit" />
             <Label id="brand" text="Rooster TV Connect" translation="[206, 70]" width="1594" height="60" font="font:LargeBoldSystemFont" color="0xF2F4F7FF" />
             <Label id="tvName" text="" translation="[120, 140]" width="1680" height="50" font="font:MediumSystemFont" color="0x9AA7B4FF" />
@@ -33,7 +34,7 @@
                 <Poster id="signInQr" translation="[20, 20]" width="420" height="420" loadWidth="420" loadHeight="420" loadDisplayMode="scaleToFit" />
                 <Label text="Scan to sign in on your phone" translation="[0, 476]" width="460" height="48" horizAlign="center" font="font:SmallSystemFont" color="0xC7D0DAFF" />
             </Group>
-            <Group id="nowCard" visible="false" translation="[120, 560]">
+            <Group id="nowCard" visible="false" translation="[120, 790]">
                 <Rectangle width="590" height="230" color="0x20242DFA" />
                 <Poster id="nowArtwork" translation="[20, 20]" width="130" height="185" loadDisplayMode="scaleToFit" visible="false" />
                 <Label id="nowFallback" text="Rooster TV" translation="[28, 82]" width="115" height="50" font="font:SmallBoldSystemFont" color="0xFF8A00FF" />

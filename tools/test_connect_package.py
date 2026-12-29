@@ -22,6 +22,15 @@ def read(rel):
 
 
 class ConnectPackageTests(unittest.TestCase):
+    def test_direct_player_controls_keep_video_visible(self):
+        receiver = read("components/connect/ConnectReceiver.brs")
+        layout = read("components/connect/ConnectReceiver.xml")
+        self.assertIn('id="playerScrim"', layout)
+        self.assertIn('m.bg.visible = false', receiver)
+        self.assertIn('if LCase(Str_Of(m.video.state)) = "playing" then m.focusLabel.text = "> Pause"', receiver)
+        self.assertIn('m.video.control = "pause"', receiver)
+        self.assertIn('m.active.positionMs = targetMs', receiver)
+
     def test_native_handoff_event_reaches_main_loop(self):
         main = read("source/main.brs")
         self.assertIn('scene.observeField("openFullRequested", port)', main)
