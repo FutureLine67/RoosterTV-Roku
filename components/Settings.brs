@@ -505,7 +505,10 @@ function Settings_Model() as object
     content.rows.Push(Set_Header("IPTV"))
     liveSettings = Live_Sections()
     content.rows.Append(liveSettings.rows)
-    connectSection = { id: "connect", label: "Rooster TV Connect", subtitle: "Pair devices and receive playback", rows: [Set_Row("openConnect", "Open Rooster TV Connect", "Receiver, pairing and connected devices", ""), Set_Row("lanConnectPair", "Local Connect preview", "Pair using a trusted Desktop controller payload", ""), Set_Row("lanConnectDisconnect", "Disconnect local controller", "End local control on this Roku", "")] }
+    connectSection = { id: "connect", label: "Rooster TV Connect", subtitle: "Pair devices and receive playback", rows: [] }
+    if not ConnectManifestLanOnly() then connectSection.rows.Push(Set_Row("openConnect", "Open Rooster TV Connect", "Receiver, pairing and connected devices", ""))
+    connectSection.rows.Push(Set_Row("lanConnectPair", "Pair local controller", "Pair using a trusted Desktop controller payload", ""))
+    connectSection.rows.Push(Set_Row("lanConnectDisconnect", "Disconnect local controller", "End local control on this Roku", ""))
     sections = [profilesSection, account, party, content, connectSection, appearance, integration, conn[0]]
     sections.Append([fusion, playback, tracking, about, layout, advanced])
     return { sections: sections }

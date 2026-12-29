@@ -56,6 +56,10 @@ function Connect_PlayerFallbackName() as string
     return name
 end function
 
+function Connect_LanOnly() as boolean
+    return LCase(Connect_ManifestValue("connect_lan_only")) = "true"
+end function
+
 function Connect_ApiBase() as string
     saved = Connect_RegRead("apiBase")
     if IsStr(saved) and saved.Trim() <> ""
@@ -210,6 +214,13 @@ sub Connect_ClearAccount()
 end sub
 
 function Connect_ApiCall(method as string, path as string, token as string, body as dynamic, timeoutMs as integer) as object
+    if Connect_LanOnly()
+        return {
+            transport: true, status: 410, ok: false, result: invalid,
+            error: { code: "LAN_ONLY", message: "Rooster TV Connect uses the local network.", retryable: false, retryAfterMs: 0 },
+            serverTimeMs: 0, requestId: invalid
+        }
+    end if
     headers = { Accept: "application/json" }
     if token <> "" then headers.Authorization = "Bearer " + token
     url = Connect_ApiBase() + "/" + path
