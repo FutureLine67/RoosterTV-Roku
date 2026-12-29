@@ -239,6 +239,7 @@ sub Details_Extra()
 end sub
 
 function isSeries() as boolean
+    if m.ctx.lanHandoff = true and m.ctx.kind = "series" then return true
     return m.ctx.seasons <> invalid and m.ctx.seasons.Count() > 0
 end function
 
@@ -1132,6 +1133,7 @@ sub Connect_BeginPlayback(host as object)
         failovers: 0
     }
     if host.lan = true
+        m.ctx.lanHandoff = true
         m.ctx.kind = host.contentKind
         m.ctx.metaId = host.metaId
         m.ctx.epSeason = host.season
@@ -1147,11 +1149,46 @@ sub Connect_BeginPlayback(host as object)
     m.player.partyEnabled = false
     m.player.loadDetails = false
     launchAttempt()
+    if host.lan = true and m.ctx.kind = "series" and type(m.manifests) = "roArray"
+        m.lanMetadataTask = CreateObject("roSGNode", "MetaTask")
+        if m.lanMetadataTask <> invalid
+            m.lanMetadataTask.manifests = m.manifests
+            m.lanMetadataTask.kind = m.ctx.kind
+            m.lanMetadataTask.metaId = m.ctx.metaId
+            m.lanMetadataTask.observeField("meta", "onLanEpisodeMetadata")
+            m.lanMetadataTask.control = "RUN"
+        end if
+    end if
 end sub
+
+sub onLanEpisodeMetadata(event as object)
+    task = event.GetRoSGNode()
+    if m.lanMetadataTask = invalid or not task.isSameNode(m.lanMetadataTask) then return
+    task.unobserveField("meta")
+    m.lanMetadataTask = invalid
+    if m.ctx = invalid or m.ctx.lanHandoff <> true or m.ctx.metaId <> task.metaId then return
+    meta = event.GetData()
+    if type(meta) = "roAssociativeArray" and type(meta.videos) = "roArray"
+        m.ctx.seasons = groupSeasons(meta.videos)
+    end if
+end sub
+
+function Lan_CanAutoAdvance() as boolean
+    if m.ctx.lanHandoff <> true then return true
+    return m.lanSession <> invalid and m.lanSession.status = "connected"
+end function
 
 sub playStream(index as integer, startAt as integer)
     streams = m.ctx.streams
     if streams = invalid or index < 0 or index >= streams.Count() then return
+    if m.ctx.lanAutoPending = true
+        m.ctx.lanAutoPending = false
+        if not Lan_CanAutoAdvance()
+            if m.player.visible then closePlayer(false)
+            openStreams()
+            return
+        end if
+    end if
     s = streams[index]
     m.ctx.isTs = false
     m.ctx.sourceIndex = index
@@ -1705,7 +1742,7 @@ sub Player_Event()
         scrobble("stop")
         m.scrobbleState = ""
         nxt = nextEpisode()
-        if nxt <> invalid and Bool_Of(St_Pref("autoNext"), true)
+        if nxt <> invalid and Bool_Of(St_Pref("autoNext"), true) and Lan_CanAutoAdvance()
             Next_Auto()
         else
             closePlayer(false)
@@ -1845,6 +1882,7 @@ sub onExtrasResult(event as object)
 end sub
 
 sub Next_Auto()
+    if not Lan_CanAutoAdvance() then return
     if Bool_Of(m.ctx.cloud, false)
         if Cloud_NextInfo().Count() = 0
             closePlayer(true)
@@ -1870,6 +1908,7 @@ sub Next_Auto()
         return
     end if
     saveProgress()
+    m.ctx.lanAutoPending = Bool_Of(m.ctx.lanHandoff, false)
     playNext(nxt)
 end sub
 
@@ -2123,6 +2162,7 @@ sub closePlayer_Run(save as boolean)
     if m.ctx <> invalid
         m.ctx.fromStart = false
         m.ctx.nextAuto = false
+        m.ctx.lanAutoPending = false
     end if
     try
         if m.detailsOpen then renderDetailButtons()
