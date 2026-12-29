@@ -34,6 +34,7 @@ end sub
 sub onOpenFull()
     if m.receiver = invalid then return
     if m.receiver.openFullRequested = true
+        print "CONNECT_DIAG scene received native switch"
         m.top.fullDeepLink = m.pendingDeep
         m.top.fullExternalInput = m.pendingExternal
         m.top.fullConnectPlayback = m.receiver.connectPlayback

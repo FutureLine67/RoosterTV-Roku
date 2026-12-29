@@ -43,6 +43,13 @@ sub Main(args as dynamic)
     devInfo.EnableLowGeneralMemoryEvent(true)
 
     while true
+        ' Use a fresh port for each screen. Closing the previous screen posts a
+        ' screen-closed event to its old port; that event must not terminate the
+        ' newly created native-player scene.
+        port = CreateObject("roMessagePort")
+        input.SetMessagePort(port)
+        if memMon <> invalid then memMon.SetMessagePort(port)
+        devInfo.SetMessagePort(port)
         screen = CreateObject("roSGScreen")
         screen.SetMessagePort(port)
         screen.getGlobalNode().addFields({ uiLang: lang, i18n: table })
@@ -116,6 +123,7 @@ sub Main(args as dynamic)
                     screen.Close()
                     return
                 else if field = "openFullRequested" and mode = "connect" and msg.getData() = true
+                    print "CONNECT_DIAG main received native switch"
                     pendingDeep = scene.fullDeepLink
                     pendingExternal = scene.fullExternalInput
                     pendingPlayback = invalid
@@ -135,6 +143,7 @@ sub Main(args as dynamic)
                         end if
                         mode = "full"
                         leaving = true
+                        print "CONNECT_DIAG closing Connect screen for native player"
                         screen.Close()
                     else
                         ' Connect-only builds never switch to the full app without playback.

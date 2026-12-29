@@ -361,6 +361,16 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('hostNotice = { type: "playerError", state: "error", message: text }', playback)
         self.assertIn('message = Str_Of(notice.message)', receiver)
 
+    def test_native_handoff_does_not_wait_for_network_queue_or_old_screen_close(self):
+        receiver = read("components/connect/ConnectReceiver.brs")
+        tick = receiver[receiver.index("sub onTick()"):receiver.index("' ---- Inbox and commands")]
+        self.assertIn("if m.handoff <> invalid and not m.hosted", tick)
+        self.assertNotIn("not m.sending and m.sendQueue.Count() = 0", tick.split("m.top.openFullRequested = true")[0])
+        main = read("source/main.brs")
+        loop = main[main.index("while true"):main.index('sceneName = "ConnectScene"')]
+        self.assertIn('port = CreateObject("roMessagePort")', loop)
+        self.assertIn("screen.SetMessagePort(port)", loop)
+
     def test_connect_files_have_balanced_routines_and_valid_xml(self):
         import re
         import xml.etree.ElementTree as ET
@@ -452,7 +462,7 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn("components/MainScene.brs", files)
         self.assertIn("components/Playback.brs", files)
         self.assertIn("components/views/PlayerScreen.brs", files)
-        self.assertIn('not m.hosted and not m.sending', receiver)
+        self.assertIn('m.handoff <> invalid and not m.hosted', receiver)
         self.assertIn("function Connect_OnlyBuild() as boolean", main_scene)
         self.assertIn('if Connect_OnlyBuild() and m.connectReq = invalid', main_scene)
         self.assertIn("playerScene", main)

@@ -359,10 +359,11 @@ end sub
 
 sub onTick()
     if m.shuttingDown then return
-    if m.handoff <> invalid and not m.hosted and not m.sending and m.sendQueue.Count() = 0
+    if m.handoff <> invalid and not m.hosted
         m.handoff.cursor = m.cursor
         pending = m.handoff
         m.handoff = invalid
+        print "CONNECT_DIAG switching to native scene"
         m.top.connectPlayback = pending
         m.top.openFullRequested = true
         return
