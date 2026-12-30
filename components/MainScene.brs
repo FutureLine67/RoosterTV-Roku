@@ -31,6 +31,7 @@ sub init()
     m.connectCover = m.top.findNode("connectCover")
     m.playerVideo = m.player.video
     m.lanPlaybackCounter = 0
+    m.lanSessionId = ""
     m.lanSession = CreateObject("roSGNode", "ConnectLanSession")
     m.top.AppendChild(m.lanSession)
     m.lanSession.video = m.playerVideo
@@ -1797,6 +1798,7 @@ sub onLanPlaybackChanged()
     if m.connectMode = true or m.player.active <> true
         m.lanSession.playback = invalid
         m.lanPlaybackKey = ""
+        m.lanSessionId = ""
         return
     end if
     info = m.player.info
@@ -1805,10 +1807,11 @@ sub onLanPlaybackChanged()
     if m.lanSession.playback <> invalid and key = m.lanPlaybackKey then return
     m.lanPlaybackKey = key
     m.lanPlaybackCounter = m.lanPlaybackCounter + 1
+    if m.lanSessionId = "" then m.lanSessionId = "roku-local-" + m.lanPlaybackCounter.ToStr()
     isLive = false
     if m.ctx <> invalid then isLive = m.ctx.kind = "channel"
     m.lanSession.playback = {
-        sessionId: "roku-local"
+        sessionId: m.lanSessionId
         itemId: "item-" + m.lanPlaybackCounter.ToStr()
         live: isLive
     }
