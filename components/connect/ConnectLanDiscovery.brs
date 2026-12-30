@@ -4,18 +4,22 @@ end sub
 
 sub advertiseConnectReceiver()
     ' Discovery is public device metadata only. Pairing and playback use separate authenticated transport.
-    m.top.status = "unavailable"
     device = CreateObject("roDeviceInfo")
-    interfaces = device.GetIPAddrs()
-    if interfaces = invalid then return
-    for each name in interfaces
-        host = interfaces[name]
-        octets = ConnectDiscoveryIPv4(host)
-        if octets <> invalid
-            advertiseConnectOnInterface(host, octets)
-            return
+    while true
+        m.top.status = "unavailable"
+        interfaces = device.GetIPAddrs()
+        if interfaces <> invalid
+            for each name in interfaces
+                host = interfaces[name]
+                octets = ConnectDiscoveryIPv4(host)
+                if octets <> invalid
+                    advertiseConnectOnInterface(device, host, octets)
+                    exit for
+                end if
+            end for
         end if
-    end for
+        Sleep(1000)
+    end while
 end sub
 
 function ConnectDiscoveryIPv4(host as dynamic) as dynamic
@@ -36,7 +40,7 @@ function ConnectDiscoveryIPv4(host as dynamic) as dynamic
     return invalid
 end function
 
-sub advertiseConnectOnInterface(host as string, octets as object)
+sub advertiseConnectOnInterface(device as object, host as string, octets as object)
     events = CreateObject("roMessagePort")
     http = CreateObject("roStreamSocket")
     httpAddress = CreateObject("roSocketAddress")
@@ -65,6 +69,14 @@ sub advertiseConnectOnInterface(host as string, octets as object)
     while true
         now = clock.TotalMilliseconds()
         if now >= announcementAt
+            interfaces = device.GetIPAddrs()
+            addressStillAssigned = false
+            if interfaces <> invalid
+                for each name in interfaces
+                    if interfaces[name] = host then addressStillAssigned = true
+                end for
+            end if
+            if not addressStillAssigned then exit while
             multicast.Send(packet, 0, packet.Count())
             announcementAt = now + 5000
         end if
@@ -110,6 +122,14 @@ sub advertiseConnectOnInterface(host as string, octets as object)
             end if
         end for
     end while
+    m.top.UnobserveField("renewGuestCode")
+    for each key in clients.Keys()
+        clients[key].socket.Close()
+    end for
+    multicast.Close()
+    http.Close()
+    m.guest = invalid
+    m.top.guestCode = ""
 end sub
 
 sub ConnectDiscoveryRenewCode(now as integer)
