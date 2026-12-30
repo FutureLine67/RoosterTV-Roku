@@ -160,9 +160,18 @@ function menuSettings() as object
     addEntry(menu, L("Apariencia y reproducción"), L("Color, títulos por fila, Seguir viendo y subtítulos."), { go: "appearance" })
     addEntry(menu, L("Importar colección (.json)"), L("Escribe la dirección de un archivo .json con una lista de addons."), { act: "kbCollection" })
     addEntry(menu, L("Recargar catálogos"), L("Vuelve a pedir los catálogos a todos tus addons."), { act: "reload" })
-    if ConnectManifestFull() then addEntry(menu, "Return to Connect", "Open the TV receiver screen.", { act: "connectReturn" })
+    if ConnectManifestFull() and not ConnectManifestLanOnly() then addEntry(menu, "Return to Connect", "Open the TV receiver screen.", { act: "connectReturn" })
     addEntry(menu, "About Me", "", { go: "about" })
     return menu
+end function
+
+function ConnectManifestLanOnly() as boolean
+    raw = ReadAsciiFile("pkg:/manifest")
+    if type(raw) <> "roString" then return false
+    for each line in raw.Split(Chr(10))
+        if LCase(line.Trim()) = "connect_lan_only=true" then return true
+    end for
+    return false
 end function
 
 function ConnectManifestFull() as boolean
@@ -520,6 +529,15 @@ sub runAction(a as object)
 end sub
 
 sub handleKeyboard(kind as string, text as string, data as object)
+    if kind = "lanConnectPair"
+        payload = ParseJson(text)
+        if Type(payload) <> "roAssociativeArray" or payload.v <> 1 or payload.port <> 47653 or payload.certificate = invalid
+            showMessage("RoosterTV Connect", "The local pairing payload is invalid.")
+            return
+        end if
+        m.lanSession.pairing = payload
+        return
+    end if
     if Conn_Keyboard(kind, text, data) then return
     if Live_Keyboard(kind, text, data) then return
     if VodUi_Keyboard(kind, text, data) then return

@@ -615,7 +615,11 @@ function nextEpisode() as dynamic
         if type(season.episodes) <> "roArray" then return invalid
         for each v in season.episodes
             if found then return { season: season, video: v }
-            if v.id = m.ctx.videoId then found = true
+            sameEpisode = v.id = m.ctx.videoId
+            if not sameEpisode and Bool_Of(m.ctx.lanHandoff, false)
+                sameEpisode = ToInt(v.season, -1) = m.ctx.epSeason and ToInt(v.episode, -1) = m.ctx.epEpisode
+            end if
+            if sameEpisode then found = true
         end for
     end for
     return invalid
@@ -1067,7 +1071,11 @@ end function
 sub Connect_BeginPlayback(host as object)
     if type(host) <> "roAssociativeArray" then return
     url = Str_Of(host.url)
-    if LCase(Left(url, 8)) <> "https://" then return
+    if Bool_Of(host.lan, false)
+        if not IsConnectLanMediaUrl(url) then return
+    else if LCase(Left(url, 8)) <> "https://"
+        return
+    end if
     title = Str_Of(host.title)
     if title = "" then title = "Rooster TV"
     fmt = LCase(Str_Of(host.kind))
@@ -1131,6 +1139,22 @@ sub Connect_BeginPlayback(host as object)
         epEpisode: -1
         failovers: 0
     }
+    if host.lan = true
+        m.ctx.kind = host.contentKind
+        m.ctx.metaId = host.metaId
+        m.ctx.epSeason = host.season
+        m.ctx.epEpisode = host.episode
+        m.ctx.watchedSaved = false
+        m.ctx.nextUpSaved = false
+    end if
+    m.lanMetaTask = invalid
+    if host.lan = true
+        m.ctx.lanHandoff = true
+        m.autoCount = 0
+        if m.ctx.epSeason >= 0 and m.ctx.epEpisode > 0
+            m.ctx.episodeLabel = "S" + m.ctx.epSeason.ToStr() + " E" + m.ctx.epEpisode.ToStr()
+        end if
+    end if
     m.lastSaved = 0
     m.scrobbleState = ""
     m.extrasFor = vid
@@ -1139,6 +1163,53 @@ sub Connect_BeginPlayback(host as object)
     m.player.partyEnabled = false
     m.player.loadDetails = false
     launchAttempt()
+    if Bool_Of(m.ctx.lanHandoff, false) and isSeries() then Connect_LoadLanEpisodeMetadata()
+end sub
+
+sub Connect_LoadLanEpisodeMetadata()
+    cached = m.metaCache[m.ctx.metaId]
+    if Type(cached) = "roAssociativeArray" and Type(cached.videos) = "roArray" and cached.videos.Count() > 0
+        Connect_ApplyLanEpisodeMetadata(cached)
+        return
+    end if
+    task = CreateObject("roSGNode", "MetaTask")
+    if task = invalid then return
+    task.manifests = m.manifests
+    task.kind = m.ctx.kind
+    task.metaId = m.ctx.metaId
+    task.withComments = false
+    task.ObserveField("meta", "onConnectLanEpisodeMetadata")
+    m.lanMetaTask = task
+    task.control = "RUN"
+end sub
+
+sub onConnectLanEpisodeMetadata(event as object)
+    task = event.GetRoSGNode()
+    if m.lanMetaTask = invalid or not task.IsSameNode(m.lanMetaTask) then return
+    m.lanMetaTask = invalid
+    if m.ctx = invalid or not m.player.active or not Bool_Of(m.ctx.lanHandoff, false) then return
+    if task.metaId <> m.ctx.metaId then return
+    if Type(task.meta) = "roAssociativeArray" then Connect_ApplyLanEpisodeMetadata(task.meta)
+end sub
+
+sub Connect_ApplyLanEpisodeMetadata(meta as object)
+    if Type(meta.videos) <> "roArray" or meta.videos.Count() = 0 then return
+    m.ctx.meta = meta
+    m.ctx.metaReady = true
+    m.ctx.seasons = groupSeasons(meta.videos)
+    m.ctx.imdb = Str_Of(meta.imdb)
+    if Str_Of(meta.poster) <> "" then m.ctx.poster = Str_Of(meta.poster)
+    if Str_Of(meta.background) <> "" then m.ctx.background = Str_Of(meta.background)
+    if Str_Of(meta.originalLanguage) <> "" then m.ctx.originalLang = Str_Of(meta.originalLanguage)
+    for each season in m.ctx.seasons
+        for each video in season.episodes
+            if ToInt(video.season, -1) = m.ctx.epSeason and ToInt(video.episode, -1) = m.ctx.epEpisode
+                m.ctx.episodeLabel = episodeLabelFor(season, video)
+                m.ctx.episodeMeta = { name: episodeTitle(video), overview: Str_OneLine(video.overview), thumbnail: Str_Of(video.thumbnail) }
+                return
+            end if
+        end for
+    end for
 end sub
 
 sub playStream(index as integer, startAt as integer)
@@ -2085,6 +2156,7 @@ sub closePlayer(save as boolean)
 end sub
 
 sub closePlayer_Run(save as boolean)
+    m.lanMetaTask = invalid
     connectClose = false
     connectState = ""
     if Bool_Of(m.connectMode, false) and not Bool_Of(m.connectClearing, false)

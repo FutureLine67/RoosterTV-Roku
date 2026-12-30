@@ -30,6 +30,14 @@ sub init()
     m.player = m.top.findNode("player")
     m.connectCover = m.top.findNode("connectCover")
     m.playerVideo = m.player.video
+    m.lanPlaybackCounter = 0
+    m.lanSession = CreateObject("roSGNode", "ConnectLanSession")
+    m.top.AppendChild(m.lanSession)
+    m.lanSession.video = m.playerVideo
+    m.lanSession.ObserveField("openRequest", "onLanOpenRequest")
+    m.lanSession.ObserveField("guestCode", "onLanGuestCode")
+    m.player.ObserveField("active", "onLanPlaybackChanged")
+    m.player.ObserveField("info", "onLanPlaybackChanged")
     m.connectMode = false
     m.connectClearing = false
     m.connectReceiver = invalid
@@ -1778,7 +1786,89 @@ sub showKeyboard(kind as string, title as string, text as string, data as object
     editBox = dlg.textEditBox
     if editBox <> invalid
         editBox.maxTextLength = 600
+        if kind = "lanConnectPair" then editBox.maxTextLength = 2400
         editBox.cursorPosition = Len(text)
+    end if
+end sub
+
+sub onLanPlaybackChanged()
+    if m.lanSession = invalid then return
+    if m.connectMode = true or m.player.active <> true
+        m.lanSession.playback = invalid
+        m.lanPlaybackKey = ""
+        return
+    end if
+    info = m.player.info
+    key = ""
+    if info <> invalid then key = Str_Of(info.videoId)
+    if m.lanSession.playback <> invalid and key = m.lanPlaybackKey then return
+    m.lanPlaybackKey = key
+    m.lanPlaybackCounter = m.lanPlaybackCounter + 1
+    isLive = false
+    if m.ctx <> invalid then isLive = m.ctx.kind = "channel"
+    m.lanSession.playback = {
+        sessionId: "roku-local"
+        itemId: "item-" + m.lanPlaybackCounter.ToStr()
+        live: isLive
+    }
+end sub
+
+function IsConnectLanMediaUrl(url as string) as boolean
+    httpsMedia = CreateObject("roRegex", "^https://[^/?#@\s]+([/?#][^\s]*)?$", "i")
+    if httpsMedia.IsMatch(url) then return true
+
+    ' Plain HTTP media must name a private IPv4 host directly. Connect commands still use HTTPS.
+    octet = "(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])"
+    host = "(10\." + octet + "|172\.(1[6-9]|2[0-9]|3[01])|192\.168|169\.254)\." + octet + "\." + octet
+    localMedia = CreateObject("roRegex", "^http://" + host + "(:[1-9][0-9]{0,4})?([/?#][^\s]*)?$", "i")
+    return localMedia.IsMatch(url)
+end function
+
+sub onLanGuestCode(event as object)
+    code = Str_Of(event.GetData())
+    if code <> "" then showMessage("Guest TV code", code)
+end sub
+
+sub onLanOpenRequest(event as object)
+    body = event.GetData()
+    if m.connectMode = true or m.player.active = true
+        m.lanSession.openResult = { status: "receiver_busy" }
+        return
+    end if
+    if Type(body) <> "roAssociativeArray"
+        m.lanSession.openResult = { status: "invalid_request" }
+        return
+    end if
+    url = Str_Of(body.streamUrl)
+    title = Str_Of(body.title)
+    id = Str_Of(body.contentId)
+    videoId = Str_Of(body.videoId)
+    kind = Str_Of(body.contentType)
+    season = ToInt(body.season, -1)
+    episode = ToInt(body.episode, -1)
+    position = ToInt(body.positionMs, -1)
+    if not IsConnectLanMediaUrl(url) or title = "" or title.Len() > 256 or id = "" or id.Len() > 256 or position < 0
+        m.lanSession.openResult = { status: "unsupported_media" }
+        return
+    end if
+    if kind <> "movie" and kind <> "series" and kind <> "live"
+        m.lanSession.openResult = { status: "unsupported_media" }
+        return
+    end if
+    if (kind = "series" and (videoId = "" or season < 0 or episode < 1)) or (kind = "live" and position <> 0)
+        m.lanSession.openResult = { status: "unsupported_media" }
+        return
+    end if
+    if videoId = "" then videoId = id
+    if kind = "live" then kind = "channel"
+    if m.settingsOpen = true then closeSettings()
+    Connect_BeginPlayback({ url: url, title: title, videoId: videoId, startMs: position, lan: true, metaId: id, contentKind: kind, season: season, episode: episode })
+    onLanPlaybackChanged()
+    current = m.lanSession.playback
+    if current = invalid
+        m.lanSession.openResult = { status: "unavailable" }
+    else
+        m.lanSession.openResult = { status: "opening", sessionId: current.sessionId, itemId: current.itemId }
     end if
 end sub
 

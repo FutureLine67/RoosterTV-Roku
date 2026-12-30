@@ -10,6 +10,7 @@ sub Main(args as dynamic)
     manifest = Main_Manifest()
     print "CONNECT_DIAG build="; Main_Meta(manifest, "major_version"); "."; Main_Meta(manifest, "minor_version"); "."; Main_Meta(manifest, "build_version")
     product = LCase(Main_Meta(manifest, "connect_product"))
+    lanOnly = product = "full" and LCase(Main_Meta(manifest, "connect_lan_only")) = "true"
     fullScene = ""
     fullFallback = ""
     if product = "full"
@@ -27,6 +28,7 @@ sub Main(args as dynamic)
 
     pendingArgs = args
     mode = "connect"
+    if lanOnly then mode = "full"
     pendingDeep = invalid
     pendingExternal = invalid
     pendingPlayback = invalid
@@ -64,6 +66,7 @@ sub Main(args as dynamic)
             sceneName = playerFallback
             scene = screen.CreateScene(sceneName)
         end if
+        if scene = invalid and lanOnly then return
         if scene = invalid
             sceneName = "ConnectScene"
             mode = "connect"
@@ -164,7 +167,7 @@ sub Main(args as dynamic)
                         pendingDeep = invalid
                         pendingExternal = invalid
                     end if
-                else if field = "returntoconnect" and mode = "full" and flag
+                else if field = "returntoconnect" and mode = "full" and flag and not lanOnly
                     pendingPlayback = invalid
                     mode = "connect"
                     leaving = true
