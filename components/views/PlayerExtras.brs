@@ -203,6 +203,10 @@ end sub
 sub Ex_OnSecond_Run()
     if not m.top.active then return
     if m.statsBox.visible then Ex_Stats()
+    if m.nextShown and m.nextLeft > 0 and not Bool_Of(Ex_Info("autoNext", true), true)
+        m.nextLeft = -1
+        Ex_PaintNext()
+    end if
     if m.nextShown and m.nextLeft > 0 and not m.stillOn
         m.nextLeft = m.nextLeft - 1
         Ex_PaintNext()

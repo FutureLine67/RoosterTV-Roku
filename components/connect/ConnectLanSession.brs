@@ -5,7 +5,7 @@ sub init()
     m.task = invalid
     m.credential = invalid
     m.sequence = 0
-    m.awaitingOpen = false
+    m.awaitingPlaybackCommand = false
     m.discovery = CreateObject("roSGNode", "ConnectLanDiscovery")
     if m.discovery <> invalid
         m.top.AppendChild(m.discovery)
@@ -36,7 +36,7 @@ sub disconnect()
         m.task = invalid
     end if
     m.credential = invalid
-    m.awaitingOpen = false
+    m.awaitingPlaybackCommand = false
     m.top.status = "disconnected"
 end sub
 
@@ -89,8 +89,12 @@ sub onLanResponse(event as object)
         end if
         m.sequence = body.seq
         if body.command.type = "openItem"
-            m.awaitingOpen = true
+            m.awaitingPlaybackCommand = true
             m.top.openRequest = body.command.body
+            return
+        else if body.command.type = "armNext" or body.command.type = "cancelNext"
+            m.awaitingPlaybackCommand = true
+            m.top.autoplayRequest = body.command
             return
         end if
         result = ConnectLanApplyPlayback(body.command, m.top.playback, m.top.video)
@@ -101,8 +105,8 @@ sub onLanResponse(event as object)
 end sub
 
 sub onOpenResult()
-    if not m.awaitingOpen or m.credential = invalid then return
-    m.awaitingOpen = false
+    if not m.awaitingPlaybackCommand or m.credential = invalid then return
+    m.awaitingPlaybackCommand = false
     replyLanCommand(m.top.openResult)
 end sub
 

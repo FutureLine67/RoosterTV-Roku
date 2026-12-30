@@ -35,6 +35,7 @@ sub init()
     m.top.AppendChild(m.lanSession)
     m.lanSession.video = m.playerVideo
     m.lanSession.ObserveField("openRequest", "onLanOpenRequest")
+    m.lanSession.ObserveField("autoplayRequest", "onLanAutoplayRequest")
     m.lanSession.ObserveField("guestCode", "onLanGuestCode")
     m.player.ObserveField("active", "onLanPlaybackChanged")
     m.player.ObserveField("info", "onLanPlaybackChanged")
@@ -1827,6 +1828,30 @@ end function
 sub onLanGuestCode(event as object)
     code = Str_Of(event.GetData())
     if code <> "" then showMessage("Guest TV code", code)
+end sub
+
+sub onLanAutoplayRequest(event as object)
+    cmd = event.GetData()
+    playback = m.lanSession.playback
+    if playback = invalid or m.ctx = invalid or m.player.active <> true or not isSeries()
+        m.lanSession.openResult = { status: "stale_item" }
+        return
+    end if
+    if Type(cmd.body) <> "roAssociativeArray"
+        m.lanSession.openResult = { status: "invalid_request" }
+        return
+    end if
+    if cmd.body.sessionId <> playback.sessionId or cmd.body.itemId <> playback.itemId
+        m.lanSession.openResult = { status: "stale_item" }
+        return
+    end if
+    m.ctx.lanAutoNext = cmd.type = "armNext"
+    info = m.player.info
+    if Type(info) = "roAssociativeArray"
+        info.autoNext = m.ctx.lanAutoNext
+        m.player.info = info
+    end if
+    m.lanSession.openResult = { status: "applied" }
 end sub
 
 sub onLanOpenRequest(event as object)

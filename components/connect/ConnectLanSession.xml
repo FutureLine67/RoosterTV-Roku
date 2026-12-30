@@ -8,6 +8,7 @@
         <field id="guestCode" type="string" alwaysNotify="true" />
         <function name="requestGuestCode" />
         <field id="openRequest" type="assocarray" alwaysNotify="true" />
+        <field id="autoplayRequest" type="assocarray" alwaysNotify="true" />
         <field id="openResult" type="assocarray" alwaysNotify="true" onChange="onOpenResult" />
         <function name="disconnect" />
     </interface>

@@ -1386,7 +1386,7 @@ sub showPlayer(index as integer)
         nextMode: Str_Of(St_Pref("nextMode"))
         nextPct: ToInt(St_Pref("nextPct"), 99)
         nextMin: ToInt(St_Pref("nextMin"), 2)
-        autoNext: Bool_Of(St_Pref("autoNext"), true)
+        autoNext: Playback_AutoNext()
         postPlay: Bool_Of(St_Pref("postPlay"), true)
         postPct: ToInt(St_Pref("postPct"), 96)
         stats: Bool_Of(St_Pref("playerStats"), false)
@@ -1690,7 +1690,7 @@ sub Player_Event()
         saveProgress()
         playStream(ToInt(ev.index, 0), ToInt(ev.position, 0))
     else if kind = "nextAuto"
-        Next_Auto()
+        if Playback_AutoNext() then Next_Auto()
     else if kind = "nextNow" and Bool_Of(m.ctx.cloud, false)
         m.autoCount = 0
         Cloud_Next()
@@ -1768,7 +1768,7 @@ sub Player_Event()
         scrobble("stop")
         m.scrobbleState = ""
         nxt = nextEpisode()
-        if nxt <> invalid and Bool_Of(St_Pref("autoNext"), true)
+        if nxt <> invalid and Playback_AutoNext()
             Next_Auto()
         else
             closePlayer(false)
@@ -1906,6 +1906,11 @@ sub onExtrasResult(event as object)
         if live then m.player.recs = r.items
     end if
 end sub
+
+function Playback_AutoNext() as boolean
+    if m.ctx <> invalid and m.ctx.DoesExist("lanAutoNext") then return m.ctx.lanAutoNext
+    return Bool_Of(St_Pref("autoNext"), true)
+end function
 
 sub Next_Auto()
     if Bool_Of(m.ctx.cloud, false)
