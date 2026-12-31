@@ -1150,6 +1150,7 @@ sub Connect_BeginPlayback(host as object)
     m.lanMetaTask = invalid
     if host.lan = true
         m.ctx.lanHandoff = true
+        m.ctx.videoIds = [vid]
         m.autoCount = 0
         if m.ctx.epSeason >= 0 and m.ctx.epEpisode > 0
             m.ctx.episodeLabel = "S" + m.ctx.epSeason.ToStr() + " E" + m.ctx.epEpisode.ToStr()
@@ -1206,6 +1207,10 @@ sub Connect_ApplyLanEpisodeMetadata(meta as object)
             if ToInt(video.season, -1) = m.ctx.epSeason and ToInt(video.episode, -1) = m.ctx.epEpisode
                 m.ctx.episodeLabel = episodeLabelFor(season, video)
                 m.ctx.episodeMeta = { name: episodeTitle(video), overview: Str_OneLine(video.overview), thumbnail: Str_Of(video.thumbnail) }
+                ids = [m.ctx.videoId, Str_Of(video.id)]
+                if m.ctx.imdb <> "" then ids.Push(m.ctx.imdb + ":" + m.ctx.epSeason.ToStr() + ":" + m.ctx.epEpisode.ToStr())
+                m.ctx.videoIds = Addon_UniqueIds(ids)
+                if Bool_Of(m.ctx.watchedSaved, false) then NextUp_Save()
                 return
             end if
         end for
@@ -2047,6 +2052,8 @@ sub saveProgress_Run()
         poster: m.ctx.poster
         background: m.ctx.background
         episode: m.ctx.episodeLabel
+        season: m.ctx.epSeason
+        ep: m.ctx.epEpisode
         thumb: progressThumb()
         altIds: m.ctx.videoIds
         position: current
@@ -2057,9 +2064,9 @@ end sub
 sub NextUp_Save()
     if Bool_Of(m.ctx.nextUpSaved, false) or not isSeries() then return
     if not m.prefs.continueWatching then return
-    m.ctx.nextUpSaved = true
     nxt = NextUp_Pick()
     if nxt = invalid then return
+    m.ctx.nextUpSaved = true
     v = nxt.video
     released = Left(Str_Of(v.released), 10)
     if Cw_Upcoming(released, Cw_Today()) and not Bool_Of(St_Pref("cwUnaired"), true) then return
