@@ -56,22 +56,6 @@ function Connect_PlayerFallbackName() as string
     return name
 end function
 
-function Connect_LanOnly() as boolean
-    return LCase(Connect_ManifestValue("connect_lan_only")) = "true"
-end function
-
-function Connect_ApiBase() as string
-    saved = Connect_RegRead("apiBase")
-    if IsStr(saved) and saved.Trim() <> ""
-        base = saved.Trim()
-        while Right(base, 1) = "/"
-            base = Left(base, Len(base) - 1)
-        end while
-        return base
-    end if
-    return "https://api.roostertv.app/api/connect/v1"
-end function
-
 function Connect_BackendBase() as string
     return "https://api.roostertv.app"
 end function
@@ -228,79 +212,11 @@ sub Connect_ClearAccount()
 end sub
 
 function Connect_ApiCall(method as string, path as string, token as string, body as dynamic, timeoutMs as integer) as object
-    if Connect_LanOnly()
-        return {
-            transport: true, status: 410, ok: false, result: invalid,
-            error: { code: "LAN_ONLY", message: "Rooster TV Connect uses the local network.", retryable: false, retryAfterMs: 0 },
-            serverTimeMs: 0, requestId: invalid
-        }
-    end if
-    headers = { Accept: "application/json" }
-    if token <> "" then headers.Authorization = "Bearer " + token
-    url = Connect_ApiBase() + "/" + path
-    ' BrightScript property-style AA keys may lose their case on some Roku OS
-    ' versions. The service validates JSON field names case-sensitively.
-    r = Http_Request(method, url, headers, Connect_CanonicalBody(body), timeoutMs)
-    envelope = invalid
-    if r.json <> invalid then envelope = r.json
-    if type(envelope) <> "roAssociativeArray" and IsStr(r.body) and r.body <> ""
-        envelope = ParseJson(r.body)
-    end if
-    if type(envelope) = "roAssociativeArray" and envelope.DoesExist("ok")
-        err = { code: "", message: "", retryable: false, retryAfterMs: 0 }
-        if type(envelope.error) = "roAssociativeArray" then err = envelope.error
-        return {
-            transport: true, status: ToInt(r.code, 0), ok: envelope.ok = true,
-            result: envelope.result, error: err,
-            serverTimeMs: Connect_Num(envelope.serverTimeMs, 0), requestId: envelope.requestId
-        }
-    end if
-    code = ToInt(r.code, 0)
-    message = "The service is not available. Check the TV connection and try again."
-    if code = 426 then message = "Update Rooster TV to use this TV."
-    if code >= 400 and code < 500 then message = "The TV request was not accepted."
     return {
-        transport: code > 0, status: code, ok: false, result: invalid,
-        error: { code: "UNAVAILABLE", message: message, retryable: true, retryAfterMs: 2000 },
-        serverTimeMs: 0, requestId: ""
+        transport: true, status: 410, ok: false, result: invalid,
+        error: { code: "LAN_ONLY", message: "Rooster TV Connect uses the local network.", retryable: false, retryAfterMs: 0 },
+        serverTimeMs: 0, requestId: invalid
     }
-end function
-
-function Connect_CanonicalBody(value as dynamic) as dynamic
-    kind = type(value)
-    if kind = "roArray"
-        items = []
-        for each item in value
-            items.Push(Connect_CanonicalBody(item))
-        end for
-        return items
-    end if
-    if kind <> "roAssociativeArray" then return value
-    canonicalKeys = [
-        "requestId", "receiverId", "generation", "installationId", "installationSecret", "buildId", "appVersion",
-        "exactLookupKinds", "handoffKinds", "streamInfoFields", "verificationLevel", "controllerId", "challengeId",
-        "qrHandle", "profileName", "afterId", "receiptIds", "leaseId", "occupancyRevision", "viewerRef", "profileId",
-        "mediaRef", "nextRef", "positionMs", "audioLanguage", "subtitleLanguage", "sessionId", "itemId", "durationMs",
-        "audioTrackId", "subtitleTrackId", "trackId", "trackRevision", "qualityId", "screenRevision", "lastRevision",
-        "waitMs", "eventSeq", "commandId", "pendingId", "promptNonce", "localConsent", "observedAtMs", "transferRef",
-        "mediaAccessId", "contentType", "videoId", "catalogId", "stationId", "programRef", "startUtcMs", "endUtcMs",
-        "artworkUrl", "nextOffered", "nextDismissed", "expectedItemId", "expectedSessionId", "stateRevision",
-        "targetControllerId", "previewUrl", "startMs", "guestGate", "ownerKind", "sourceMode", "profileIndex"
-    ]
-    output = CreateObject("roAssociativeArray")
-    output.SetModeCaseSensitive()
-    for each key in value
-        correct = key
-        lower = LCase(key)
-        for each candidate in canonicalKeys
-            if LCase(candidate) = lower
-                correct = candidate
-                exit for
-            end if
-        end for
-        output[correct] = Connect_CanonicalBody(value[key])
-    end for
-    return output
 end function
 
 function Connect_Mutate(path as string, token as string, fields as object, timeoutMs as integer) as object

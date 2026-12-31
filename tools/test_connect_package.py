@@ -358,14 +358,15 @@ class ConnectPackageTests(unittest.TestCase):
         self.assertIn('m.statusLine = "Can\'t make a code"', challenge)
         self.assertIn('m.bodyText = Connect_Message(result)', challenge)
 
-    def test_connect_requests_preserve_case_sensitive_json_fields(self):
+    def test_hosted_connect_requests_are_disabled_unconditionally(self):
         connect = read("components/Connect.brs")
-        self.assertIn("Connect_CanonicalBody(body), timeoutMs", connect)
-        canonical = connect[connect.index("function Connect_CanonicalBody"):connect.index("function Connect_Mutate")]
-        for field in ["requestId", "receiverId", "installationId", "installationSecret", "buildId", "exactLookupKinds", "streamInfoFields", "waitMs", "sessionId"]:
-            self.assertIn(f'"{field}"', canonical)
-        self.assertIn("output.SetModeCaseSensitive()", canonical)
-        self.assertIn("output[correct] = Connect_CanonicalBody(value[key])", canonical)
+        api_call = connect[connect.index("function Connect_ApiCall"):connect.index("function Connect_Mutate")]
+        self.assertIn('status: 410', api_call)
+        self.assertIn('code: "LAN_ONLY"', api_call)
+        self.assertNotIn("Http_Request", api_call)
+        self.assertNotIn("Connect_ApiBase", connect)
+        self.assertNotIn("/api/connect/v1", connect)
+
 
     def test_roku_receiver_advertises_device_name(self):
         connect = read("components/Connect.brs")
