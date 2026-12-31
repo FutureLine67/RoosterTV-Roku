@@ -3,6 +3,7 @@
     <interface>
         <field id="status" type="string" />
         <field id="renewGuestCode" type="boolean" alwaysNotify="true" />
+        <field id="pairingRevision" type="integer" />
         <field id="guestCode" type="string" />
         <field id="verifiedPairing" type="assocarray" alwaysNotify="true" />
         <field id="accountRef" type="string" />

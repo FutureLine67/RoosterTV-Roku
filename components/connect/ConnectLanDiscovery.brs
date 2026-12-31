@@ -82,6 +82,8 @@ sub advertiseConnectOnInterface(device as object, host as string, octets as obje
     accountTask = invalid
     refreshAccountAt = 0
     m.top.ObserveField("renewGuestCode", events)
+    m.top.ObserveField("pairingRevision", events)
+    m.pairingRevision = m.top.pairingRevision
     m.top.status = "advertising"
     while true
         now = clock.TotalMilliseconds()
@@ -120,6 +122,12 @@ sub advertiseConnectOnInterface(device as object, host as string, octets as obje
         event = Wait(250, events)
         if Type(event) = "roSGNodeEvent"
             if event.GetField() = "renewGuestCode" then ConnectDiscoveryRenewCode(now)
+            if event.GetField() = "pairingRevision"
+                m.pairingRevision = m.top.pairingRevision
+                m.guest = invalid
+                m.accountChallenges = {}
+                m.top.guestCode = ""
+            end if
             if event.GetField() = "result" and accountTask <> invalid
                 result = event.GetData()
                 accountTask.UnobserveField("result")
@@ -173,6 +181,7 @@ sub advertiseConnectOnInterface(device as object, host as string, octets as obje
         end for
     end while
     m.top.UnobserveField("renewGuestCode")
+    m.top.UnobserveField("pairingRevision")
     if accountTask <> invalid
         accountTask.UnobserveField("result")
         accountTask.control = "STOP"
@@ -348,6 +357,7 @@ function ConnectDiscoveryAccount(socket as object, request as object, now as int
     details.secret = secret.ToBase64String().Replace("+", "-").Replace("/", "_").Replace("=", "")
     details.accountRef = m.top.accountRef
     details.accountExpiresAt = selected.expiresAt
+    details.pairingRevision = m.pairingRevision
     m.top.verifiedPairing = details
     return { ok: true }
 end function
@@ -380,6 +390,7 @@ function ConnectDiscoveryAcceptGuest(socket as object, request as string, now as
     secret = ConnectDiscoveryMac(key, "roostertv-roku-poll-v1." + ticket)
     if secret = invalid then return false
     details.secret = secret.ToBase64String().Replace("+", "-").Replace("/", "_").Replace("=", "")
+    details.pairingRevision = m.pairingRevision
     m.guest = invalid
     m.top.guestCode = ""
     m.top.verifiedPairing = details

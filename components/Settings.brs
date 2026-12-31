@@ -601,7 +601,7 @@ sub onSettingsEvent()
     else if row = "lanConnectPair"
         m.lanSession.CallFunc("requestGuestCode")
     else if row = "lanConnectDisconnect"
-        m.lanSession.CallFunc("disconnect")
+        m.lanSession.CallFunc("disconnectController")
     else if row = "profileSettings"
         openMenu("profileSettings", {})
     else if row = "checkUpdates"

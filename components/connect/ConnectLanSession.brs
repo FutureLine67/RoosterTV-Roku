@@ -21,13 +21,18 @@ sub requestGuestCode()
     if m.discovery <> invalid then m.discovery.renewGuestCode = true
 end sub
 
+sub disconnectController()
+    disconnect()
+    if m.discovery <> invalid then m.discovery.pairingRevision = m.discovery.pairingRevision + 1
+end sub
+
 sub onDiscoveryGuestCode(event as object)
     m.top.guestCode = event.GetData()
 end sub
 
 sub onDiscoveryVerifiedPairing(event as object)
     details = event.GetData()
-    if Type(details) = "roAssociativeArray" then m.top.pairing = details
+    if Type(details) = "roAssociativeArray" and details.pairingRevision = m.discovery.pairingRevision then m.top.pairing = details
 end sub
 
 sub disconnect()

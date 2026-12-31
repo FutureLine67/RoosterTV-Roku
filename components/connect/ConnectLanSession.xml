@@ -10,7 +10,7 @@
         <field id="openRequest" type="assocarray" alwaysNotify="true" />
         <field id="playerControlRequest" type="assocarray" alwaysNotify="true" />
         <field id="openResult" type="assocarray" alwaysNotify="true" onChange="onOpenResult" />
-        <function name="disconnect" />
+        <function name="disconnectController" />
     </interface>
     <children>
         <Timer id="pollTimer" duration="1" repeat="false" />
