@@ -102,9 +102,9 @@ sub onLanResponse(event as object)
             m.awaitingPlaybackCommand = true
             m.top.openRequest = body.command.body
             return
-        else if body.command.type = "armNext" or body.command.type = "cancelNext"
+        else if body.command.type = "armNext" or body.command.type = "cancelNext" or body.command.type = "stop"
             m.awaitingPlaybackCommand = true
-            m.top.autoplayRequest = body.command
+            m.top.playerControlRequest = body.command
             return
         end if
         result = ConnectLanApplyPlayback(body.command, m.top.playback, m.top.video)

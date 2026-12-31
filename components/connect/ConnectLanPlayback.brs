@@ -38,9 +38,6 @@ function ConnectLanApplyPlayback(command as object, playback as object, video as
         target = body.positionMs / 1000
         if video.duration > 0 and target > video.duration then target = video.duration
         video.seek = target
-    else if command.type = "stop"
-        ' The ordinary player's existing stop handler flushes watch progress.
-        video.control = "stop"
     else
         return { status: "unsupported_command" }
     end if
