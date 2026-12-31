@@ -506,7 +506,6 @@ function Settings_Model() as object
     liveSettings = Live_Sections()
     content.rows.Append(liveSettings.rows)
     connectSection = { id: "connect", label: "Rooster TV Connect", subtitle: "Pair devices and receive playback", rows: [] }
-    if not ConnectManifestLanOnly() then connectSection.rows.Push(Set_Row("openConnect", "Open Rooster TV Connect", "Receiver, pairing and connected devices", ""))
     connectSection.rows.Push(Set_Row("lanConnectPair", "Show guest code", "Enter this TV’s code in RoosterTV Connect", ""))
     connectSection.rows.Push(Set_Row("lanConnectDisconnect", "Disconnect local controller", "End local control on this Roku", ""))
     sections = [profilesSection, account, party, content, connectSection, appearance, integration, conn[0]]
@@ -595,10 +594,7 @@ sub onSettingsEvent()
         refreshSettings()
         return
     end if
-    if row = "openConnect"
-        closeSettings()
-        m.top.returnToConnect = true
-    else if row = "lanConnectPair"
+    if row = "lanConnectPair"
         m.lanSession.CallFunc("requestGuestCode")
     else if row = "lanConnectDisconnect"
         m.lanSession.CallFunc("disconnectController")

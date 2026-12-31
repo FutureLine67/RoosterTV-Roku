@@ -118,8 +118,7 @@ def transform(source, output, strict):
         manifest = package.read("manifest").decode("utf8", "replace")
         assert "public_store=1" in manifest
         if "connect_product=" in manifest:
-            product = [line.split("=", 1)[1].strip() for line in manifest.splitlines() if line.startswith("connect_product=")][0]
-            assert "connect_full_scene" not in manifest or product == "full"
+            assert "connect_lan_only=true" in manifest.splitlines()
     print(output)
 
 

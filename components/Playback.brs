@@ -1518,7 +1518,6 @@ sub launchAttempt()
     content.title = m.ctx.title
     if attempt.fmt <> "" then content.streamFormat = attempt.fmt
     heads = Stream_Heads(s, attempt.url)
-    if Bool_Of(m.connectMode, false) then print "CONNECT_DIAG player attempt format="; Str_Of(attempt.fmt); " headerCount="; heads.Count()
     if heads.Count() > 0 then content.HttpHeaders = heads
     if LCase(Left(attempt.url, 6)) = "https:"
         content.HttpSendClientCertificates = true
@@ -1676,10 +1675,6 @@ sub Player_Event()
     ev = m.player.event
     if ev = invalid then return
     kind = Str_Of(ev.type)
-    if (kind = "finished" or kind = "error") and m.connectMode and not m.connectClearing
-        ' The Connect receiver reports end and error events for its own session.
-        return
-    end if
     if kind = "close"
         closePlayer(true)
     else if kind = "crash"
@@ -1977,10 +1972,6 @@ sub onPlayerVideoState()
     m.lastAct = "onPlayerVideoState"
     if not m.player.visible then return
     state = m.playerVideo.state
-    if Bool_Of(m.connectMode, false) and state <> m.lastConnectVideoState
-        m.lastConnectVideoState = state
-        print "CONNECT_DIAG video state="; state; " errorCode="; m.playerVideo.errorCode
-    end if
     if state = "playing"
         rememberStream()
         m.ctx.reusedPlay = false
@@ -2169,12 +2160,6 @@ end sub
 
 sub closePlayer_Run(save as boolean)
     m.lanMetaTask = invalid
-    connectClose = false
-    connectState = ""
-    if Bool_Of(m.connectMode, false) and not Bool_Of(m.connectClearing, false)
-        connectClose = true
-        if m.playerVideo <> invalid then connectState = LCase(Str_Of(m.playerVideo.state))
-    end if
     try
         Progress_Soon()
         if m.party <> invalid
@@ -2216,9 +2201,6 @@ sub closePlayer_Run(save as boolean)
         m.list.visible = false
         focusCurrent()
     end try
-    if connectClose and m.connectReceiver <> invalid
-        m.connectReceiver.hostNotice = { type: "playerClosed", state: connectState }
-    end if
 end sub
 
 sub startTrailerLookup(meta as object)
@@ -2278,10 +2260,9 @@ sub onStallTimer()
     video = m.playerVideo
     if video.position >= 1 then return
     state = video.state
-    if Bool_Of(m.connectMode, false) then print "CONNECT_DIAG stall check state="; state; " elapsedMs="; m.ctx.launchedAt.TotalMilliseconds()
     if state = "playing" then return
     if state = "error" or state = "finished" then return
-    if Bool_Of(m.connectMode, false) and m.ctx.launchedAt <> invalid and m.ctx.launchedAt.TotalMilliseconds() >= 45000
+    if Bool_Of(m.ctx.lanHandoff, false) and m.ctx.launchedAt <> invalid and m.ctx.launchedAt.TotalMilliseconds() >= 45000
         Play_Fail(0, "The TV could not open this stream within 45 seconds.")
         return
     end if
@@ -2489,10 +2470,6 @@ sub Loader_Begin()
 end sub
 
 sub Play_Fail(position as integer, text as string, allowDebridSkip = false as boolean)
-    if Bool_Of(m.connectMode, false) and not Bool_Of(m.connectClearing, false)
-        if m.connectReceiver <> invalid then m.connectReceiver.hostNotice = { type: "playerError", state: "error", message: text }
-        return
-    end if
     if Failover_Next(position, allowDebridSkip) then return
     exhausted = (Bool_Of(St_Pref("sourceFailover"), false) or allowDebridSkip) and ToInt(m.ctx.failovers, 0) > 0
     closePlayer(false)

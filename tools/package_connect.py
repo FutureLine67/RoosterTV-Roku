@@ -26,11 +26,7 @@ CONNECT_ONLY_MANIFEST = [
     "title=Rooster TV Connect",
     "subtitle=Connect a phone or remote to this Roku",
     "connect_product=full",
-    "connect_player_scene=MainScene",
-    "connect_player_fallback=MainSceneBase",
-    "connect_full_scene=MainScene",
-    "connect_full_fallback=MainSceneBase",
-    "connect_full_label=Open full Rooster TV",
+    "connect_lan_only=true",
     "public_store=1",
 ]
 
@@ -39,13 +35,9 @@ FULL_MANIFEST = [line for line in CONNECT_ONLY_MANIFEST if not line.startswith("
 REQUIRED_CONNECT = [
     "manifest",
     "source/main.brs",
-    "components/Connect.brs",
-    "components/connect/ConnectScene.xml",
-    "components/connect/ConnectScene.brs",
-    "components/connect/ConnectReceiver.xml",
-    "components/connect/ConnectReceiver.brs",
-    "components/connect/ConnectTask.xml",
-    "components/connect/ConnectTask.brs",
+    "components/connect/ConnectLanSession.xml",
+    "components/connect/ConnectLanDiscovery.xml",
+    "components/connect/ConnectLanRequest.xml",
     "locale/en.json",
     "components/MainScene.xml",
     "components/MainScene.brs",
@@ -95,7 +87,7 @@ def manifest_keys(text):
 
 def connect_only_files():
     # The Connect-only product ships the full app code so Connect playback can
-    # use the full Nuvio player. The full app UI is hidden at runtime instead.
+    # use the ordinary player and profile history.
     return full_files()
 
 
@@ -127,13 +119,11 @@ def check_connect_only(files, manifest_text):
             ok = fail("connect-only package is missing " + required)
     keys = manifest_keys(manifest_text)
     if keys.get("connect_product") != "full":
-        ok = fail("Connect manifest must enable intentional full-app entry")
+        ok = fail("Connect manifest must launch the full player")
     if keys.get("public_store") != "1":
         ok = fail("restricted Connect manifest must limit add-on resources")
-    if keys.get("connect_player_scene") != "MainScene":
-        ok = fail("connect-only manifest connect_player_scene is not MainScene")
-    if keys.get("connect_full_scene") != "MainScene" or keys.get("connect_full_label") != "Open full Rooster TV":
-        ok = fail("Connect manifest is missing the intentional full-app entry")
+    if keys.get("connect_lan_only") != "true":
+        ok = fail("Connect manifest must enable LAN-only Connect")
     return check_refs_against(files, "connect-only") and ok
 
 
@@ -147,10 +137,8 @@ def check_full(files, manifest_text):
         ok = fail("combined manifest connect_product is not full")
     if keys.get("public_store") != "0":
         ok = fail("unrestricted Connect manifest must allow all add-on resources")
-    if keys.get("connect_full_scene") != "MainScene":
-        ok = fail("combined manifest connect_full_scene is not MainScene")
-    if keys.get("connect_full_label") != "Open full Rooster TV":
-        ok = fail("combined manifest connect_full_label is missing")
+    if keys.get("connect_lan_only") != "true":
+        ok = fail("combined manifest must enable LAN-only Connect")
     return check_refs_against(files, "combined") and ok
 
 
@@ -231,16 +219,12 @@ def main():
                 if "components/MainScene.brs" not in stored or "components/views/PlayerScreen.xml" not in stored:
                     return 1 if fail("connect-only ZIP is missing the full player files") else 1
                 keys = manifest_keys(archive.read("manifest").decode("utf-8"))
-                if keys.get("connect_product") != "full" or keys.get("connect_player_scene") != "MainScene":
+                if keys.get("connect_product") != "full":
                     return 1 if fail("connect-only ZIP manifest is wrong") else 1
-                if keys.get("connect_full_scene") != "MainScene":
-                    return 1 if fail("Connect ZIP is missing the intentional full-app entry") else 1
             else:
                 if "components/MainScene.brs" not in stored or "components/views/PlayerScreen.xml" not in stored:
                     return 1 if fail("combined ZIP is missing full-app files") else 1
                 keys = manifest_keys(archive.read("manifest").decode("utf-8"))
-                if keys.get("connect_full_scene") != "MainScene":
-                    return 1 if fail("combined ZIP manifest is wrong") else 1
             if keys.get("connect_lan_only") != "true":
                 return 1 if fail(product + " ZIP must use local-only Connect") else 1
         record = describe(path, product, keys)
