@@ -267,7 +267,7 @@ sub ConnectDiscoveryReply(socket as object, request as object, now as integer, h
     body = "{}"
     if request.type = "identity"
         status = "200 OK"
-        body = FormatJson({ v: 1, name: "RoosterTV Roku", transport: "roku-https-poll", pairing: "guest-code" })
+        body = FormatJson({ v: 1, name: "RoosterTV Roku", transport: "roku-https-poll", pairing: "guest-code", account: "roku-proof-v1" })
     else if request.type = "accountChallenge" or request.type = "accountProbe" or request.type = "accountOpen"
         result = ConnectDiscoveryAccount(socket, request, now, host)
         if result <> invalid
