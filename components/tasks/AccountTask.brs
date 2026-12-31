@@ -34,6 +34,8 @@ sub execute()
         result = Nuvio_QrPoll(Str_Of(p.code), Str_Of(p.nonce))
     else if mode = "nuvioEmail"
         result = Nuvio_EmailLogin(Str_Of(p.email), Str_Of(p.password))
+    else if mode = "rokuLanAccount"
+        result = RokuLanAccountKeys(p)
     else if mode = "nuvioSync"
         result = Nuvio_Sync()
     else if mode = "nuvioProgress"
@@ -83,3 +85,26 @@ sub execute()
     result.mode = mode
     m.top.result = result
 end sub
+
+function RokuLanAccountKeys(p as object) as object
+    integ = St_Integrations()
+    access = Str_Of(integ.nuvioAccess)
+    if access = "" then return { ok: false, accountRef: "" }
+    bytes = CreateObject("roByteArray")
+    bytes.FromAsciiString(access)
+    digest = CreateObject("roEVPDigest")
+    if digest = invalid then return { ok: false, accountRef: "" }
+    digest.Setup("sha256")
+    accountRef = Str_Of(digest.Process(bytes))
+    if accountRef = "" then return { ok: false, accountRef: "" }
+    now = CreateObject("roDateTime").AsSeconds()
+    if accountRef = p.accountRef and ToInt(p.expiresAt, 0) > now + 90
+        return { ok: true, accountRef: accountRef }
+    end if
+    result = Http_Request("POST", "https://api.roostertv.app/api/account/device-credential", { Authorization: "Bearer " + access }, { mode: "roku-lan-account-v1" }, 4000)
+    if result.code <> 200 or Type(result.json) <> "roAssociativeArray" then return { ok: false, accountRef: accountRef }
+    if result.json.mode <> "roku-lan-account-v1" or Type(result.json.keys) <> "roArray"
+        return { ok: false, accountRef: accountRef }
+    end if
+    return { ok: true, accountRef: accountRef, keys: result.json.keys }
+end function

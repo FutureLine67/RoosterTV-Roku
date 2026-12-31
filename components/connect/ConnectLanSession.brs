@@ -4,6 +4,7 @@ sub init()
     m.top.status = "disconnected"
     m.task = invalid
     m.credential = invalid
+    m.accountRef = ""
     m.sequence = 0
     m.pollFailures = 0
     m.awaitingPlaybackCommand = false
@@ -37,6 +38,7 @@ sub disconnect()
         m.task = invalid
     end if
     m.credential = invalid
+    m.accountRef = ""
     m.pollFailures = 0
     m.awaitingPlaybackCommand = false
     m.top.status = "disconnected"
@@ -48,12 +50,20 @@ sub onPairing()
     disconnect()
     m.top.pairing = invalid
     m.controller = details.host
+    if details.accountRef <> invalid
+        m.accountRef = details.accountRef
+        m.accountExpiresAt = details.accountExpiresAt
+    end if
     m.sequence = 0
     m.top.status = "pairing"
     sendLanRequest("pair", { secret: details.secret }, details.certificate)
 end sub
 
 sub pollController()
+    if m.accountRef <> "" and (m.discovery.accountRef <> m.accountRef or CreateObject("roDateTime").AsSeconds() >= m.accountExpiresAt)
+        disconnect()
+        return
+    end if
     if m.credential <> invalid then sendLanRequest("poll", m.credential)
 end sub
 

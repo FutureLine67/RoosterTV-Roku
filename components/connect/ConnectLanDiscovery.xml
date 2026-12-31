@@ -5,6 +5,7 @@
         <field id="renewGuestCode" type="boolean" alwaysNotify="true" />
         <field id="guestCode" type="string" />
         <field id="verifiedPairing" type="assocarray" alwaysNotify="true" />
+        <field id="accountRef" type="string" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/connect/ConnectLanDiscovery.brs" />
 </component>
