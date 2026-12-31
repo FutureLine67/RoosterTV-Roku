@@ -71,8 +71,13 @@ sub runLanRequest()
         m.top.response = { ok: false, code: "LOCAL_TIMEOUT" }
         return
     end if
-    if event.GetResponseCode() <> 200
-        m.top.response = { ok: false, code: "LOCAL_UNAVAILABLE" }
+    status = event.GetResponseCode()
+    if status <= 0
+        m.top.response = { ok: false, code: "LOCAL_NETWORK_ERROR" }
+        return
+    end if
+    if status <> 200
+        m.top.response = { ok: false, code: "LOCAL_REQUEST_REJECTED" }
         return
     end if
     text = event.GetString()

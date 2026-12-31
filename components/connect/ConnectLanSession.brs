@@ -5,6 +5,7 @@ sub init()
     m.task = invalid
     m.credential = invalid
     m.sequence = 0
+    m.pollFailures = 0
     m.awaitingPlaybackCommand = false
     m.discovery = CreateObject("roSGNode", "ConnectLanDiscovery")
     if m.discovery <> invalid
@@ -36,6 +37,7 @@ sub disconnect()
         m.task = invalid
     end if
     m.credential = invalid
+    m.pollFailures = 0
     m.awaitingPlaybackCommand = false
     m.top.status = "disconnected"
 end sub
@@ -70,10 +72,18 @@ sub onLanResponse(event as object)
     m.task.UnobserveField("response")
     m.task = invalid
     if response = invalid or response.ok <> true
+        if response <> invalid and m.action = "poll" and m.pollFailures < 2
+            if response.code = "LOCAL_TIMEOUT" or response.code = "LOCAL_NETWORK_ERROR"
+                m.pollFailures = m.pollFailures + 1
+                m.timer.control = "start"
+                return
+            end if
+        end if
         disconnect()
         m.top.status = "unavailable"
         return
     end if
+    m.pollFailures = 0
     body = response.body
     if m.action = "pair"
         if body.controllerId = invalid or body.token = invalid
