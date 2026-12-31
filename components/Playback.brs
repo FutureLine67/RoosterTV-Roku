@@ -1762,7 +1762,7 @@ sub Player_Event()
             Play_Fail(position, playbackFailureText(L("la conexión se cortó")))
         end if
     else if kind = "finished"
-        St_RemoveProgress(m.ctx.metaId)
+        if not Bool_Of(m.ctx.nextUpSaved, false) then St_RemoveProgress(m.ctx.metaId)
         Watched_Finish()
         NextUp_Save()
         scrobble("stop")
@@ -2030,7 +2030,7 @@ sub saveProgress_Run()
     kind = LCase(Str_Of(m.ctx.kind))
     if kind = "tv" or kind = "channel" or kind = "channels" or kind = "events" or kind = "live" then return
     if total > 0 and current > total * 0.95
-        St_RemoveProgress(m.ctx.metaId)
+        if not Bool_Of(m.ctx.nextUpSaved, false) then St_RemoveProgress(m.ctx.metaId)
         Watched_Finish()
         NextUp_Save()
         return
