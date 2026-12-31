@@ -58,11 +58,23 @@ sub advertiseConnectOnInterface(device as object, host as string, octets as obje
     target = CreateObject("roSocketAddress")
     if not target.SetAddress("224.0.0.251:5353") then return
     multicast.SetSendToAddress(target)
-    multicast.SetTTL(255)
+    multicast.SetMulticastTTL(255)
     packet = ConnectDiscoveryPacket(octets)
+    query = CreateObject("roDatagramSocket")
+    query.SetReuseAddr(true)
+    wildcard = CreateObject("roSocketAddress")
+    wildcard.SetAddress("0.0.0.0:5353")
+    query.SetMessagePort(events)
+    respondsToQueries = query.SetAddress(wildcard) and query.JoinGroup(target)
+    if respondsToQueries then query.NotifyReadable(true)
+    queryData = CreateObject("roByteArray")
+    queryData[1499] = 0
+    queryName = CreateObject("roByteArray")
+    ConnectDiscoveryName(queryName, "_roostertv-connect._tcp.local")
     clock = CreateObject("roTimespan")
     clients = {}
     announcementAt = 0
+    lastQueryReplyAt = 0
     m.guest = invalid
     m.top.ObserveField("renewGuestCode", events)
     m.top.status = "advertising"
@@ -78,7 +90,11 @@ sub advertiseConnectOnInterface(device as object, host as string, octets as obje
             end if
             if not addressStillAssigned then exit while
             multicast.Send(packet, 0, packet.Count())
-            announcementAt = now + 5000
+            if respondsToQueries
+                announcementAt = now + 5000
+            else
+                announcementAt = now + 1500
+            end if
         end if
         if m.guest <> invalid and now >= m.guest.expires
             m.guest = invalid
@@ -89,7 +105,13 @@ sub advertiseConnectOnInterface(device as object, host as string, octets as obje
             if event.GetField() = "renewGuestCode" then ConnectDiscoveryRenewCode(now)
         else if Type(event) = "roSocketEvent"
             id = event.GetSocketID()
-            if id = http.GetID()
+            if respondsToQueries and id = query.GetID()
+                received = query.Receive(queryData, 0, queryData.Count())
+                if now >= lastQueryReplyAt and ConnectDiscoveryIsServiceQuery(queryData, received, queryName)
+                    multicast.Send(packet, 0, packet.Count())
+                    lastQueryReplyAt = now + 250
+                end if
+            else if id = http.GetID()
                 client = http.Accept()
                 if client <> invalid
                     if clients.Count() >= 2
@@ -127,10 +149,25 @@ sub advertiseConnectOnInterface(device as object, host as string, octets as obje
         clients[key].socket.Close()
     end for
     multicast.Close()
+    query.Close()
     http.Close()
     m.guest = invalid
     m.top.guestCode = ""
 end sub
+
+function ConnectDiscoveryIsServiceQuery(packet as object, length as integer, name as object) as boolean
+    ' A direct browse places the service PTR question at the start of the DNS payload.
+    questionEnd = 12 + name.Count()
+    if length < questionEnd + 4 then return false
+    if packet[2] >= 128 or (packet[4] = 0 and packet[5] = 0) then return false
+    for i = 0 to name.Count() - 1
+        value = packet[12 + i]
+        if value >= 65 and value <= 90 then value = value + 32
+        if value <> name[i] then return false
+    end for
+    questionType = packet[questionEnd] * 256 + packet[questionEnd + 1]
+    return (questionType = 12 or questionType = 255) and packet[questionEnd + 3] = 1
+end function
 
 sub ConnectDiscoveryRenewCode(now as integer)
     uuid = LCase(CreateObject("roDeviceInfo").GetRandomUUID()).Replace("-", "")
